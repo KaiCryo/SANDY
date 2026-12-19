@@ -52,6 +52,17 @@
     }
     #boostOverlay.active { opacity: 1; }
 
+    #berserkOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 42, 24, 0.42) 100%);
+      z-index: 4;
+    }
+    #berserkOverlay.active { opacity: 1; }
+
     #edgeMarkers, #damageLayer {
       position: fixed;
       inset: 0;
@@ -112,15 +123,16 @@
     .label { font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.78; }
     .value { font-size: 13px; font-weight: 700; color: #ffd38a; }
 
-    .bars { display: flex; flex-direction: column; gap: 4px; min-width: 162px; }
+    .bars { display: flex; flex-direction: column; gap: 4px; min-width: 172px; }
     .bar-wrap { display: flex; align-items: center; gap: 6px; }
     .bar-bg { flex: 1; height: 7px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
     .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
     #hullBar { background: linear-gradient(90deg, #d95d39, #f0a202); }
+    #armorBar { width: 0%; background: linear-gradient(90deg, #64b5f6, #e0f7fa); }
     #sailBar { background: linear-gradient(90deg, #5c9ead, #b8e0d2); }
     #boostBar { width: 0%; background: linear-gradient(90deg, #ff6a1a, #ffd166); }
 
-    button {
+    button, select {
       background: rgba(255, 211, 138, 0.16);
       color: #f6e7cb;
       border: 1px solid rgba(255, 211, 138, 0.45);
@@ -131,7 +143,9 @@
       cursor: pointer;
       touch-action: none;
     }
+    select option { background: #1a100c; color: #f6e7cb; }
     button:hover, button.active { background: rgba(255, 211, 138, 0.34); }
+    button:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
     button.danger { background: rgba(200, 60, 45, 0.28); border-color: rgba(255, 130, 110, 0.55); }
 
     input[type="text"] {
@@ -148,28 +162,36 @@
     input[type="range"] { width: 64px; accent-color: #ffd38a; }
     label.toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; }
 
-    #statusBanner, #deathBanner {
+    #statusBanner, #deathBanner, #berserkBanner {
       align-self: center;
       padding: 6px 14px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: rgba(180, 48, 32, 0.92);
-      border: 1px solid rgba(255, 200, 180, 0.55);
       opacity: 0;
       transition: opacity 0.15s ease;
       pointer-events: none;
     }
-    #statusBanner.show, #deathBanner.show { opacity: 1; }
+    #statusBanner {
+      background: rgba(180, 48, 32, 0.92);
+      border: 1px solid rgba(255, 200, 180, 0.55);
+    }
+    #berserkBanner {
+      background: rgba(195, 32, 22, 0.95);
+      border: 1px solid rgba(255, 210, 120, 0.85);
+      color: #fff3c4;
+    }
+    #statusBanner.show, #berserkBanner.show { opacity: 1; }
     #deathBanner {
       pointer-events: auto;
       display: none;
       gap: 10px;
       align-items: center;
       background: rgba(48, 12, 10, 0.94);
+      border: 1px solid rgba(255, 200, 180, 0.55);
       font-size: 13px;
     }
-    #deathBanner.show { display: inline-flex; }
+    #deathBanner.show { display: inline-flex; opacity: 1; }
 
     .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
     .desktop-controls { font-size: 11px; line-height: 1.45; opacity: 0.9; }
@@ -257,6 +279,7 @@
 <body>
   <div id="oilOverlay"></div>
   <div id="boostOverlay"></div>
+  <div id="berserkOverlay"></div>
   <div id="edgeMarkers"></div>
   <div id="damageLayer"></div>
 
@@ -264,19 +287,24 @@
     <div class="top-bar">
       <div class="panel bars">
         <div class="bar-wrap">
-          <span class="label" style="width:48px">Корпус</span>
+          <span class="label" style="width:52px">Корпус</span>
           <div class="bar-bg"><div id="hullBar" class="bar-fill"></div></div>
-          <span id="hullTxt" class="label" style="width:36px;text-align:right">100</span>
+          <span id="hullTxt" class="label" style="width:38px;text-align:right">100</span>
         </div>
         <div class="bar-wrap">
-          <span class="label" style="width:48px">Парус</span>
+          <span class="label" style="width:52px">Броня</span>
+          <div class="bar-bg"><div id="armorBar" class="bar-fill"></div></div>
+          <span id="armorTxt" class="label" style="width:38px;text-align:right">0</span>
+        </div>
+        <div class="bar-wrap">
+          <span class="label" style="width:52px">Парус</span>
           <div class="bar-bg"><div id="sailBar" class="bar-fill"></div></div>
-          <span id="sailTxt" class="label" style="width:36px;text-align:right">100</span>
+          <span id="sailTxt" class="label" style="width:38px;text-align:right">100</span>
         </div>
         <div class="bar-wrap">
-          <span class="label" style="width:48px">Форсаж</span>
+          <span class="label" style="width:52px">Форсаж</span>
           <div class="bar-bg"><div id="boostBar" class="bar-fill"></div></div>
-          <span id="boostTxt" class="label" style="width:36px;text-align:right">0%</span>
+          <span id="boostTxt" class="label" style="width:38px;text-align:right">0%</span>
         </div>
       </div>
 
@@ -285,12 +313,18 @@
         <div><div class="label">Ветер</div><div id="windTxt" class="value">16 м/с</div></div>
         <div><div class="label">Трос</div><div id="ropeTxt" class="value">нет</div></div>
         <button id="classBtn" title="Сменить класс корабля (сброс HP)">Класс: Лёгкий</button>
-        <button id="boostBtn" title="Зажать F — форсаж (рвёт трос)">🔥 F</button>
+        <button id="boostBtn" title="Зажать F — форсаж (x2 урон тарана, рвёт трос)">🔥 F</button>
         <button id="uiModeBtn" title="Переключить раскладку ПК / Моб">HUD: Авто</button>
       </div>
 
       <div class="panel row">
         <label class="toggle"><input id="botsToggle" type="checkbox" checked /><span>Боты (6)</span></label>
+        <select id="botAiSelect" title="Агрессивность ботов">
+          <option value="passive">Пассивные</option>
+          <option value="normal" selected>Обычные</option>
+          <option value="aggressive">Агрессивные</option>
+          <option value="berserk">Ярость</option>
+        </select>
         <label class="toggle"><input id="ramToggle" type="checkbox" checked /><span>Таран</span></label>
         <button id="audioBtn">Звук</button>
         <input id="volSlider" type="range" min="0" max="1" step="0.01" value="0.45" />
@@ -316,6 +350,7 @@
     </div>
 
     <div class="col" style="align-items:center; gap:6px;">
+      <div id="berserkBanner">МЕГАБУЛЬДОЗЕР — БЕРСЕРК 10.0с</div>
       <div id="statusBanner">ЛЕВЕНТИК — ВПЕРЁД (W) ИЛИ В ГАЛС</div>
       <div id="deathBanner">
         <span>КОРАБЛЬ РАЗБИТ</span>
@@ -329,7 +364,7 @@
         <b>Q/E</b> — парус &nbsp;|&nbsp;
         <b>W</b> — ход против ветра &nbsp;|&nbsp;
         <b>Space</b> — тормоз/дрифт &nbsp;|&nbsp;
-        <b>Зажать F</b> — форсаж &nbsp;|&nbsp;
+        <b>Зажать F</b> — форсаж (x2 таран) &nbsp;|&nbsp;
         <b>G</b> — гарпун (авто-подбор досок) &nbsp;|&nbsp;
         <b>Z/X</b> — длина троса &nbsp;|&nbsp;
         <b>R</b> — сброс
@@ -476,7 +511,28 @@
         camBack: 44,
         camUp: 24.5,
         camLookAhead: 9.5
+      },
+      mega: {
+        label: 'Мегабульдозер',
+        maxHp: 320,
+        scale: 2.55,
+        thrustMult: 0.85,
+        boostAccel: 38,
+        turnMult: 0.68,
+        maxManualSpeed: 11.5,
+        ramDmg: 110,
+        massInv: 0.28,
+        camBack: 56,
+        camUp: 30,
+        camLookAhead: 12
       }
+    };
+
+    const BOT_AI_CONFIGS = {
+      passive: { label: 'Пассивные', steerMult: 0.45, chaseRange: 0, thrustMult: 0.55, ramMult: 0.7 },
+      normal: { label: 'Обычные', steerMult: 0.9, chaseRange: 38, thrustMult: 1.0, ramMult: 1.0 },
+      aggressive: { label: 'Агрессивные', steerMult: 1.55, chaseRange: 95, thrustMult: 1.35, ramMult: 1.35 },
+      berserk: { label: 'Ярость', steerMult: 2.1, chaseRange: 150, thrustMult: 1.7, ramMult: 1.75 }
     };
 
     const scene = new THREE.Scene();
@@ -614,7 +670,7 @@
       placeOnSphere(puddle, dir, 0.18); scene.add(puddle); oilPuddles.push({ pos: puddle.position.clone(), r: rad });
     }
 
-    // --- SALVAGE WOOD PICKUPS (REPAIR) ---
+    // --- SALVAGE WOOD PICKUPS (REPAIR & ARMOR) ---
     let woodPickupSeq = 0;
     const woodPickups = [];
     const pickupGeo = new THREE.BoxGeometry(1.9, 0.65, 0.85);
@@ -627,11 +683,23 @@
       }
       const pSpec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
       const healHp = Math.round(pSpec.maxHp * 0.16);
+      const missingHp = Math.max(0, pSpec.maxHp - player.hp);
+      const usedForHp = Math.min(missingHp, healHp);
       player.hp = Math.min(pSpec.maxHp, player.hp + healHp);
       player.sailHp = Math.min(100, player.sailHp + 18);
+
+      let msg = `+${healHp} ремонт`;
+      let color = '#7be87b';
+      if (missingHp <= 0 || usedForHp < healHp) {
+        const armorGain = missingHp <= 0 ? 25 : Math.round(((healHp - usedForHp) / healHp) * 25);
+        addArmor(armorGain);
+        msg = `+${armorGain} броня`;
+        color = '#80d8ff';
+      }
+
       playerVisual.sailPivot.visible = player.sailHp > 0;
       playerVisual.hpBar.draw(player.hp, player.maxHp, false);
-      spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), `+${healHp} ремонт`, '#7be87b');
+      spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), msg, color);
       playCrunch(0.35);
       scene.remove(w.mesh);
       woodPickups.splice(index, 1);
@@ -897,19 +965,20 @@
       bodyGroup.scale.setScalar(spec.scale);
       root.add(bodyGroup);
 
-      const hullMat = new THREE.MeshStandardMaterial({ map: woodTex, flatShading: true });
+      const hullMat = new THREE.MeshStandardMaterial({ map: woodTex, color: shipClass === 'mega' ? 0xff7a59 : 0xffffff, flatShading: true });
       const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 6.2), hullMat); hull.position.y = 1.05; bodyGroup.add(hull);
 
       const ramGroup = new THREE.Group();
-      const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, metalness: 0.7, roughness: 0.35, flatShading: true });
-      if (shipClass === 'heavy') {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.0, 0.8), ironMat);
-        blade.position.set(0, 1.05, -4.5);
+      const ironMat = new THREE.MeshStandardMaterial({ color: shipClass === 'mega' ? 0x8a1c14 : 0x3b3532, metalness: 0.75, roughness: 0.3, flatShading: true });
+      if (shipClass === 'heavy' || shipClass === 'mega') {
+        const bladeW = shipClass === 'mega' ? 7.6 : 5.8;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(bladeW, 2.3, 0.95), ironMat);
+        blade.position.set(0, 1.05, -4.6);
         blade.rotation.x = 0.22;
-        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.9, 2.4), ironMat);
-        wingL.position.set(-2.8, 1.05, -3.5);
-        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.9, 2.4), ironMat);
-        wingR.position.set(2.8, 1.05, -3.5);
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat);
+        wingL.position.set(-bladeW * 0.48, 1.05, -3.5);
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat);
+        wingR.position.set(bladeW * 0.48, 1.05, -3.5);
         ramGroup.add(blade, wingL, wingR);
       } else {
         const spike = new THREE.Mesh(new THREE.ConeGeometry(0.72, 8.4, 6).rotateX(-Math.PI/2), ironMat);
@@ -928,12 +997,14 @@
       });
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 6.2, 8), hullMat); mast.position.set(0, 4.2, -0.4); bodyGroup.add(mast);
       const sailPivot = new THREE.Group(); sailPivot.position.set(0, 4.4, -0.4);
-      const sailMat = new THREE.MeshStandardMaterial({ map: sailColor ? null : sailTex, color: sailColor ?? 0xffffff, side: THREE.DoubleSide, flatShading: true });
+      const sailMat = new THREE.MeshStandardMaterial({ map: sailColor ? null : sailTex, color: sailColor ?? (shipClass === 'mega' ? 0xff4d36 : 0xffffff), side: THREE.DoubleSide, flatShading: true });
       const sailMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.6, 0.14), sailMat); sailMesh.position.set(0, 0.2, 0.25); sailPivot.add(sailMesh); bodyGroup.add(sailPivot);
 
       const hpBar = createHpBarSprite();
-      hpBar.sprite.position.set(0, shipClass === 'heavy' ? 15.6 : 8.6, 0);
-      hpBar.sprite.scale.set(shipClass === 'heavy' ? 8.8 : 5.6, shipClass === 'heavy' ? 1.9 : 1.2, 1);
+      const barY = shipClass === 'mega' ? 19.5 : shipClass === 'heavy' ? 15.6 : 8.6;
+      const barS = shipClass === 'mega' ? 10.5 : shipClass === 'heavy' ? 8.8 : 5.6;
+      hpBar.sprite.position.set(0, barY, 0);
+      hpBar.sprite.scale.set(barS, barS * 0.21, 1);
       root.add(hpBar.sprite);
       scene.add(root);
       return { root, bodyGroup, ramGroup, wheels, sailPivot, sailMesh, hpBar, spec };
@@ -972,41 +1043,102 @@
 
     let playerVisual = buildShipMesh({ hasRam: true, shipClass: 'light' });
     const player = {
-      id: 'local', shipClass: 'light', maxHp: 100,
+      id: 'local', shipClass: 'light', maxHp: 100, armor: 0,
       pos: new THREE.Vector3(0, getTerrainRadius(new THREE.Vector3(0,1,0))+2, 0),
       vel: new THREE.Vector3(), fwd: new THREE.Vector3(0,0,-1), tiltUp: new THREE.Vector3(0,1,0),
       sailYaw: 0, hp: 100, sailHp: 100, inNoGo: false, oilTimer: 0, hitCd: 0,
-      boostCharge: 0, boostActive: false, dead: false
+      boostCharge: 0, boostActive: false, dead: false,
+      berserkTimer: 0, berserkShedAccum: 0
     };
     const deathBanner = document.getElementById('deathBanner');
-    function resetPlayer() {
-      const spec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
+    const classBtn = document.getElementById('classBtn');
+
+    function rebuildPlayerClass(newClass, keepPos = true) {
+      const spec = CLASS_SPECS[newClass] || CLASS_SPECS.light;
+      player.shipClass = newClass;
       player.maxHp = spec.maxHp;
+      player.hp = spec.maxHp;
+      scene.remove(playerVisual.root);
+      playerVisual = buildShipMesh({ hasRam: ramToggle.checked, shipClass: newClass });
+      classBtn.textContent = `Класс: ${spec.label}`;
+      if (!keepPos) {
+        const up = new THREE.Vector3(0,1,0);
+        player.pos.copy(up).multiplyScalar(getTerrainRadius(up) + 2.2 * spec.scale);
+        player.vel.set(0,0,0); player.fwd.set(0,0,-1); player.tiltUp.copy(up);
+      } else {
+        const up = player.pos.clone().normalize();
+        player.pos.copy(up).multiplyScalar(getTerrainRadius(up) + 2.2 * spec.scale);
+      }
+      playerVisual.sailPivot.visible = player.sailHp > 0;
+      playerVisual.hpBar.draw(player.hp, player.maxHp, false);
+    }
+
+    function addArmor(amount) {
+      if (player.dead || player.shipClass === 'mega') return;
+      player.armor = Math.min(100, player.armor + amount);
+      if (player.armor >= 100) {
+        if (player.shipClass === 'light') {
+          player.armor = 0;
+          rebuildPlayerClass('heavy', true);
+          spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 11), 'БУЛЬДОЗЕР!', '#ffd38a');
+          playCrunch(1.5);
+        } else if (player.shipClass === 'heavy') {
+          player.armor = 100;
+          player.berserkTimer = 10.0;
+          player.berserkShedAccum = 0;
+          rebuildPlayerClass('mega', true);
+          spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 14), 'МЕГАБУЛЬДОЗЕР!', '#ff4d36');
+          playCrunch(1.9);
+        }
+      }
+    }
+
+    function resetPlayer() {
+      const spec = CLASS_SPECS.light;
+      player.shipClass = 'light';
+      player.maxHp = spec.maxHp;
+      player.armor = 0;
+      player.berserkTimer = 0;
+      player.berserkShedAccum = 0;
+      scene.remove(playerVisual.root);
+      playerVisual = buildShipMesh({ hasRam: ramToggle.checked, shipClass: 'light' });
+      classBtn.textContent = `Класс: ${spec.label}`;
       const up = new THREE.Vector3(0,1,0);
       player.pos.copy(up).multiplyScalar(getTerrainRadius(up) + 2.2 * spec.scale);
       player.vel.set(0,0,0); player.fwd.set(0,0,-1); player.tiltUp.copy(up);
       player.sailYaw = 0; player.hp = spec.maxHp; player.sailHp = 100; player.oilTimer = 0;
       player.boostCharge = 0; player.boostActive = false; player.dead = false;
       deathBanner.classList.remove('show');
+      document.getElementById('berserkOverlay').classList.remove('active');
+      document.getElementById('berserkBanner').classList.remove('show');
       playerVisual.sailPivot.visible = true;
       playerVisual.hpBar.draw(spec.maxHp, spec.maxHp, false);
     }
     document.getElementById('respawnBtn').addEventListener('click', resetPlayer);
 
-    const classBtn = document.getElementById('classBtn');
     classBtn.addEventListener('click', () => {
-      player.shipClass = player.shipClass === 'light' ? 'heavy' : 'light';
-      const spec = CLASS_SPECS[player.shipClass];
-      scene.remove(playerVisual.root);
-      playerVisual = buildShipMesh({ hasRam: ramToggle.checked, shipClass: player.shipClass });
-      classBtn.textContent = `Класс: ${spec.label}`;
-      resetPlayer();
+      const next = player.shipClass === 'light' ? 'heavy' : 'light';
+      player.armor = 0;
+      player.berserkTimer = 0;
+      player.sailHp = 100;
+      player.dead = false;
+      deathBanner.classList.remove('show');
+      rebuildPlayerClass(next, false);
     });
 
     const botColors = [0x4c9a84, 0xd48f3b, 0x7b63a6, 0x3b82b8, 0xc75c5c, 0x8ea848];
     let bots = [];
+    let botAiMode = 'normal';
     const botsToggle = document.getElementById('botsToggle');
+    const botAiSelect = document.getElementById('botAiSelect');
     const ramToggle = document.getElementById('ramToggle');
+
+    function syncMultiplayerBotPermissions() {
+      const canControlBots = conns.size === 0 || isHost;
+      botsToggle.disabled = !canControlBots;
+      botAiSelect.disabled = !canControlBots;
+    }
+
     function spawnBots() {
       clearBots();
       for (let i = 0; i < 6; i++) {
@@ -1023,7 +1155,16 @@
       }
     }
     function clearBots() { for (const b of bots) scene.remove(b.visual.root); bots = []; }
-    botsToggle.addEventListener('change', () => botsToggle.checked ? spawnBots() : clearBots());
+    botsToggle.addEventListener('change', () => {
+      if (conns.size > 0 && !isHost) { botsToggle.checked = bots.length > 0; return; }
+      botsToggle.checked ? spawnBots() : clearBots();
+      broadcastBotConfig();
+    });
+    botAiSelect.addEventListener('change', () => {
+      if (conns.size > 0 && !isHost) { botAiSelect.value = botAiMode; return; }
+      botAiMode = botAiSelect.value;
+      broadcastBotConfig();
+    });
     ramToggle.addEventListener('change', () => { playerVisual.ramGroup.visible = ramToggle.checked; });
     document.getElementById('resetBtn').addEventListener('click', resetPlayer);
     if (botsToggle.checked) spawnBots();
@@ -1033,6 +1174,12 @@
     const conns = new Map(), remoteShips = new Map();
     const coopStatus = document.getElementById('coopStatus'), coopIdle = document.getElementById('coopIdle'), coopActive = document.getElementById('coopActive');
     const roomCodeTxt = document.getElementById('roomCodeTxt'), roomInput = document.getElementById('roomInput');
+
+    function broadcastBotConfig() {
+      if (!isHost) return;
+      const msg = { type: 'bot_cfg', enabled: bots.length > 0, ai: botAiMode };
+      for (const c of conns.values()) if (c.open) c.send(msg);
+    }
 
     // --- ROPE / HARPOON SYSTEM (VOLUMETRIC CYLINDER SEGMENTS) ---
     const ROPE_MAX_RANGE = 56, ROPE_MIN_LEN = 3.5, ROPE_MAX_LEN = 36, ROPE_K = 10.0, ROPE_C = 2.6, ROPE_F_MAX = 42.0, ROPE_SEGMENTS = 16;
@@ -1159,9 +1306,16 @@
 
     function wireConn(conn) {
       conns.set(conn.peer, conn);
+      syncMultiplayerBotPermissions();
       conn.on('data', (msg) => {
         if (!msg) return;
-        if (msg.type === 'state') {
+        if (msg.type === 'bot_cfg' && !isHost) {
+          botAiMode = BOT_AI_CONFIGS[msg.ai] ? msg.ai : 'normal';
+          botAiSelect.value = botAiMode;
+          botsToggle.checked = !!msg.enabled;
+          if (msg.enabled && bots.length === 0) spawnBots();
+          if (!msg.enabled && bots.length > 0) clearBots();
+        } else if (msg.type === 'state') {
           let rs = remoteShips.get(conn.peer);
           if (!rs) {
             rs = { visual: buildShipMesh({ sailColor: 0xff77aa, hasRam: true, shipClass: 'light' }), pos: player.pos.clone(), vel: new THREE.Vector3(), targetPos: player.pos.clone(), targetQuat: new THREE.Quaternion(), sailYaw: 0, hp: 100, maxHp: 100, shipClass: 'light', color: 0xff77aa, boosting: false };
@@ -1179,9 +1333,9 @@
         } else if (msg.type === 'wind' && !isHost) { windAxis.set(...msg.a).normalize(); windSpeed = msg.v; }
         else if (msg.type === 'hit') {
           if (player.dead) return;
-          const hitByHeavy = msg.fromClass === 'heavy';
+          const hitByHeavy = msg.fromClass === 'heavy' || msg.fromClass === 'mega';
           const hitToFront = msg.toFront === true;
-          const dmg = (hitToFront && (player.shipClass === 'heavy' || ramToggle.checked) && !hitByHeavy) ? 0 : msg.dmg;
+          const dmg = (hitToFront && (player.shipClass !== 'light' || ramToggle.checked) && !hitByHeavy) ? 0 : msg.dmg;
           if (dmg <= 0) {
             spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7), 'ТАНК', '#ffd38a');
             playCrunch(0.5);
@@ -1205,12 +1359,17 @@
           }
         }
       });
-      conn.on('open', () => { coopStatus.textContent = isHost ? `хост (${conns.size})` : 'в сети'; });
+      conn.on('open', () => {
+        coopStatus.textContent = isHost ? `хост (${conns.size})` : 'в сети';
+        syncMultiplayerBotPermissions();
+        if (isHost) broadcastBotConfig();
+      });
       conn.on('close', () => {
         if (ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === conn.peer) detachHarpoon('ОТЦЕП', false);
         conns.delete(conn.peer);
         const rs = remoteShips.get(conn.peer);
         if (rs) { scene.remove(rs.visual.root); remoteShips.delete(conn.peer); }
+        syncMultiplayerBotPermissions();
       });
     }
     function leaveRoom() {
@@ -1220,12 +1379,13 @@
       if (peer) { try { peer.destroy(); } catch {} peer = null; }
       isHost = false; roomCode = '';
       coopStatus.textContent = 'офлайн'; coopIdle.style.display = 'flex'; coopActive.style.display = 'none';
+      syncMultiplayerBotPermissions();
     }
     document.getElementById('createRoomBtn').addEventListener('click', () => {
       leaveRoom(); roomCode = 'DUNE-' + Math.floor(100 + Math.random()*899); isHost = true;
       roomCodeTxt.textContent = roomCode; coopIdle.style.display = 'none'; coopActive.style.display = 'flex';
       peer = new Peer(roomCode);
-      peer.on('open', () => { coopStatus.textContent = 'хост (0)'; });
+      peer.on('open', () => { coopStatus.textContent = 'хост (0)'; syncMultiplayerBotPermissions(); });
       peer.on('connection', wireConn);
     });
     document.getElementById('joinRoomBtn').addEventListener('click', () => {
@@ -1242,10 +1402,13 @@
       if (player.dead) return;
       player.dead = true;
       player.boostActive = false;
+      player.berserkTimer = 0;
       detachHarpoon('ОТЦЕП');
       emitExplosion(player.pos, CLASS_SPECS[player.shipClass].scale);
       playCrunch(1.6);
       deathBanner.classList.add('show');
+      document.getElementById('berserkOverlay').classList.remove('active');
+      document.getElementById('berserkBanner').classList.remove('show');
     }
 
     // --- PHYSICS STEP ---
@@ -1296,30 +1459,58 @@
 
       if (isPlayer) {
         playerVisual.sailPivot.visible = !sailBroken;
-        const wantsBoost = !dead && (!!keys['KeyF'] || touchState.boostHold);
-        const wasBoosting = ship.boostActive;
-        ship.boostActive = wantsBoost && ship.boostCharge > 0.5;
-        if (ship.boostActive && !wasBoosting && ropeState.active) {
-          detachHarpoon('ОБРЫВ');
-          for (const c of conns.values()) if (c.open) c.send({ type: 'rope_detach', reason: 'boost' });
+        const isMegaBerserk = !dead && ship.shipClass === 'mega' && ship.berserkTimer > 0;
+        if (isMegaBerserk) {
+          ship.berserkTimer = Math.max(0, ship.berserkTimer - dt);
+          ship.armor = Math.ceil((ship.berserkTimer / 10.0) * 100);
+          ship.boostCharge = 100;
+          ship.boostActive = true;
+          ship.berserkShedAccum += dt;
+          if (ship.berserkShedAccum >= 1.6) {
+            ship.berserkShedAccum = 0;
+            spawnWoodPickups(ship.pos, 1);
+          }
+          if (ship.berserkTimer <= 0) {
+            resetPlayer();
+            spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 8), 'РАЗВАЛИЛСЯ!', '#ff7b6b');
+            return;
+          }
+        } else {
+          const wantsBoost = !dead && (!!keys['KeyF'] || touchState.boostHold);
+          const wasBoosting = ship.boostActive;
+          ship.boostActive = wantsBoost && ship.boostCharge > 0.5;
+          if (ship.boostActive && !wasBoosting && ropeState.active) {
+            detachHarpoon('ОБРЫВ');
+            for (const c of conns.values()) if (c.open) c.send({ type: 'rope_detach', reason: 'boost' });
+          }
+          if (ship.boostActive) {
+            ship.boostCharge = Math.max(0, ship.boostCharge - 20 * dt);
+            if (ship.boostCharge <= 0) ship.boostActive = false;
+          }
         }
+
         if (ship.boostActive) {
-          ship.boostCharge = Math.max(0, ship.boostCharge - 20 * dt);
           ship.vel.addScaledVector(ship.fwd, spec.boostAccel * dt);
           const stern = ship.pos.clone().addScaledVector(ship.fwd, -3.4 * spec.scale).addScaledVector(up, 1.15 * spec.scale);
-          emitBoostParticles(stern, ship.fwd.clone().negate(), up, 2, spec.scale);
-          if (ship.boostCharge <= 0) ship.boostActive = false;
+          emitBoostParticles(stern, ship.fwd.clone().negate(), up, isMegaBerserk ? 4 : 2, spec.scale);
         }
         document.getElementById('boostOverlay').classList.toggle('active', ship.boostActive);
+        document.getElementById('berserkOverlay').classList.toggle('active', isMegaBerserk);
+        document.getElementById('berserkBanner').classList.toggle('show', isMegaBerserk);
+        if (isMegaBerserk) {
+          document.getElementById('berserkBanner').textContent = `МЕГАБУЛЬДОЗЕР — БЕРСЕРК ${ship.berserkTimer.toFixed(1)}с`;
+        }
         boostBtn.classList.toggle('active', ship.boostActive);
         boostTouchBtn.classList.toggle('active', ship.boostActive);
       }
 
+      const aiCfg = BOT_AI_CONFIGS[botAiMode] || BOT_AI_CONFIGS.normal;
       const sailHpFactor = isPlayer ? (sailBroken ? 0 : Math.max(0.25, ship.sailHp / 100)) : 1;
       const sailEff = sailBroken ? 0 : Math.abs(ship.fwd.clone().applyAxisAngle(up, ship.sailYaw).dot(windVec));
       if (!inNoGo) {
         const assist = isPlayer ? forwardPush * 0.25 : 0;
-        ship.vel.addScaledVector(ship.fwd, windSpeed * (sailEff + assist) * sailHpFactor * spec.thrustMult * (onGround ? 1.55 : 0.45) * dt);
+        const aiThrust = isPlayer ? 1 : aiCfg.thrustMult;
+        ship.vel.addScaledVector(ship.fwd, windSpeed * (sailEff + assist) * sailHpFactor * spec.thrustMult * aiThrust * (onGround ? 1.55 : 0.45) * dt);
       } else if (isPlayer && forwardPush > 0.1 && onGround) {
         const cur = ship.vel.dot(ship.fwd);
         const targetMax = spec.maxManualSpeed * Math.min(1, 0.55 + forwardPush * 0.45);
@@ -1392,6 +1583,24 @@
 
       const targetUp = onGround ? getSurfaceNormalFrom4Wheels(ship) : up;
       ship.tiltUp.lerp(targetUp, 1 - Math.exp(-8.5 * spec.turnMult * dt)).normalize();
+    }
+
+    function computeBotSteer(bot, now) {
+      const cfg = BOT_AI_CONFIGS[botAiMode] || BOT_AI_CONFIGS.normal;
+      const up = bot.pos.clone().normalize();
+      const right = new THREE.Vector3().crossVectors(bot.fwd, up).normalize();
+      const distToPlayer = bot.pos.distanceTo(player.pos);
+
+      if (!player.dead && cfg.chaseRange > 0 && distToPlayer < cfg.chaseRange) {
+        const toPlayer = player.pos.clone().sub(bot.pos);
+        toPlayer.sub(up.clone().multiplyScalar(toPlayer.dot(up)));
+        if (toPlayer.lengthSq() > 1e-4) {
+          toPlayer.normalize();
+          const turnSign = Math.sign(bot.fwd.dot(right) * 0 + toPlayer.dot(right));
+          return THREE.MathUtils.clamp(turnSign * cfg.steerMult, -1.6, 1.6);
+        }
+      }
+      return Math.sin(now * 0.0007 + bot.seed) * 0.85 * cfg.steerMult;
     }
 
     function stepHarpoonPhysics(dt, drift) {
@@ -1584,18 +1793,20 @@
 
       stepShip(player, dt, steer, throttle, sailIn, true);
       const pSpec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
+      const aiCfg = BOT_AI_CONFIGS[botAiMode] || BOT_AI_CONFIGS.normal;
 
       for (const b of bots) {
         const bSpec = CLASS_SPECS[b.shipClass] || CLASS_SPECS.light;
-        stepShip(b, dt, Math.sin(now*0.0007 + b.seed)*0.85, 0, Math.sin(now*0.0005 + b.seed)*0.45, false);
+        stepShip(b, dt, computeBotSteer(b, now), 0, Math.sin(now*0.0005 + b.seed)*0.45, false);
         const diff = b.pos.clone().sub(player.pos);
         const hitRadius = 3.6 * (pSpec.scale + bSpec.scale) * 0.78;
         if (diff.length() < hitRadius && b.hitCd <= 0 && !player.dead) {
           const n = diff.normalize();
-          const playerSpikeActive = ramToggle.checked;
+          const playerSpikeActive = ramToggle.checked || player.shipClass === 'mega';
           const playerRammed = playerSpikeActive && player.fwd.dot(n) > 0.35;
-          const botRammedBotFront = b.shipClass === 'heavy' && b.fwd.dot(n.clone().negate()) > 0.45;
-          const dmg = playerRammed ? pSpec.ramDmg : 15;
+          const botRammedBotFront = (b.shipClass === 'heavy' || b.shipClass === 'mega') && b.fwd.dot(n.clone().negate()) > 0.45;
+          const nitroMult = player.boostActive ? 2.0 : 1.0;
+          const dmg = Math.round((playerRammed ? pSpec.ramDmg : 15) * nitroMult);
           const isTethered = ropeState.active && ropeState.targetKind === 'bot' && ropeState.targetId === b.id;
 
           b.hp = Math.max(0, b.hp - dmg);
@@ -1607,7 +1818,7 @@
             b.pos.addScaledVector(nTan, overlap * 0.65);
             player.pos.addScaledVector(nTan.clone().negate(), overlap * 0.35);
           }
-          const pushForce = (playerRammed ? 20 : 10) * bSpec.massInv * (player.shipClass === 'heavy' ? 1.45 : 1.0) * (isTethered ? 0.35 : 1.0);
+          const pushForce = (playerRammed ? 20 : 10) * nitroMult * bSpec.massInv * (player.shipClass !== 'light' ? 1.45 : 1.0) * (isTethered ? 0.35 : 1.0);
           b.vel.addScaledVector(nTan, pushForce);
           b.hitCd = 0.5;
 
@@ -1619,7 +1830,7 @@
           const spikeTanksFront = playerSpikeActive && player.fwd.dot(n) > 0.25;
           const playerTookDmg = !spikeTanksFront && !botRammedBotFront;
           if (playerTookDmg && player.hitCd <= 0) {
-            const selfDmg = b.shipClass === 'heavy' ? 24 : 10;
+            const selfDmg = Math.round((b.shipClass === 'heavy' ? 24 : 10) * aiCfg.ramMult);
             player.hp = Math.max(0, player.hp - selfDmg);
             playerVisual.hpBar.draw(player.hp, player.maxHp, false);
             if (!isTethered) player.vel.addScaledVector(nTan.clone().negate(), 7 * pSpec.massInv);
@@ -1631,8 +1842,8 @@
             spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), 'ТАНК', '#ffd38a');
           }
 
-          spawnDamageText(b.pos.clone().addScaledVector(b.pos.clone().normalize(), 7.5 * bSpec.scale), `-${dmg}`, playerRammed ? '#ffd38a' : '#ff5a4a');
-          playCrunch(playerRammed ? 1.25 : 0.7);
+          spawnDamageText(b.pos.clone().addScaledVector(b.pos.clone().normalize(), 7.5 * bSpec.scale), `-${dmg}`, player.boostActive ? '#ff6a1a' : (playerRammed ? '#ffd38a' : '#ff5a4a'));
+          playCrunch(player.boostActive ? 1.7 : (playerRammed ? 1.25 : 0.7));
           if (b.hp <= 0) {
             if (isTethered) detachHarpoon('ОТЦЕП');
             emitExplosion(b.pos, bSpec.scale);
@@ -1663,9 +1874,10 @@
           const toFront = rsFwd.dot(n.clone().negate()) > 0.45;
           const isTethered = ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === pid;
           const conn = conns.get(pid);
-          if (conn?.open && ramToggle.checked) {
-            conn.send({ type: 'hit', dmg: pSpec.ramDmg, fromClass: player.shipClass, toFront });
-            spawnDamageText(rs.pos.clone().addScaledVector(rs.pos.clone().normalize(), 7.5), `-${pSpec.ramDmg}`, '#ffd38a');
+          if (conn?.open && (ramToggle.checked || player.shipClass === 'mega')) {
+            const dmg = Math.round(pSpec.ramDmg * (player.boostActive ? 2.0 : 1.0));
+            conn.send({ type: 'hit', dmg, fromClass: player.shipClass, toFront });
+            spawnDamageText(rs.pos.clone().addScaledVector(rs.pos.clone().normalize(), 7.5), `-${dmg}`, player.boostActive ? '#ff6a1a' : '#ffd38a');
             player.hitCd = 0.6;
             if (isTethered) {
               ropeState.impactSlackTimer = 0.55;
@@ -1710,9 +1922,11 @@
       updateTargetReticle(now); updateStreamers(now); updateEdgeMarkers(); updateFloaters(dt);
 
       document.getElementById('hullBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+      document.getElementById('armorBar').style.width = `${player.armor}%`;
       document.getElementById('sailBar').style.width = `${player.sailHp}%`;
       document.getElementById('boostBar').style.width = `${player.boostCharge}%`;
       document.getElementById('hullTxt').textContent = Math.round(player.hp);
+      document.getElementById('armorTxt').textContent = Math.round(player.armor);
       document.getElementById('sailTxt').textContent = Math.round(player.sailHp);
       document.getElementById('boostTxt').textContent = `${Math.round(player.boostCharge)}%`;
       document.getElementById('speedTxt').textContent = `${Math.round(player.vel.length() * 1.94)} уз`;
