@@ -2,13 +2,15 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Desert Sailer — Mini-Planet Co-op</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Desert Sailer — Cross-Platform Co-op</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%;
       overflow: hidden;
+      touch-action: none;
       background: #1a100c;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       color: #f6e7cb;
@@ -16,51 +18,86 @@
     }
     canvas { display: block; }
 
+    /* Oil splatter / sludge vignette overlay */
+    #oilOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(12, 10, 14, 0.92) 0%, transparent 18%),
+        radial-gradient(circle at 86% 22%, rgba(12, 10, 14, 0.88) 0%, transparent 16%),
+        radial-gradient(circle at 20% 82%, rgba(10, 8, 12, 0.9) 0%, transparent 20%),
+        radial-gradient(circle at 80% 78%, rgba(12, 10, 14, 0.85) 0%, transparent 17%),
+        radial-gradient(ellipse at center, transparent 48%, rgba(8, 6, 10, 0.82) 100%);
+      z-index: 4;
+    }
+    #oilOverlay.active { opacity: 1; }
+
+    #edgeMarkers, #damageLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    .edge-arrow {
+      position: absolute;
+      width: 0; height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-bottom: 14px solid #fff;
+      filter: drop-shadow(0 0 4px rgba(0,0,0,0.85));
+    }
+
+    .dmg-float {
+      position: absolute;
+      font-size: 15px;
+      font-weight: 800;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+
     .hud {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      z-index: 10;
     }
 
     .top-bar {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
     .panel {
-      background: rgba(24, 15, 11, 0.76);
+      background: rgba(24, 15, 11, 0.78);
       border: 1px solid rgba(246, 231, 203, 0.25);
       border-radius: 8px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       backdrop-filter: blur(4px);
       pointer-events: auto;
     }
 
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .col { display: flex; flex-direction: column; gap: 6px; }
+    .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .col { display: flex; flex-direction: column; gap: 5px; }
 
-    .label {
-      font-size: 10px;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      opacity: 0.78;
-    }
-    .value { font-size: 14px; font-weight: 700; color: #ffd38a; }
+    .label { font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.78; }
+    .value { font-size: 13px; font-weight: 700; color: #ffd38a; }
 
-    .bars { display: flex; flex-direction: column; gap: 5px; min-width: 165px; }
-    .bar-wrap { display: flex; align-items: center; gap: 8px; }
-    .bar-bg {
-      flex: 1; height: 8px;
-      background: rgba(255,255,255,0.12);
-      border-radius: 4px; overflow: hidden;
-    }
+    .bars { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+    .bar-wrap { display: flex; align-items: center; gap: 6px; }
+    .bar-bg { flex: 1; height: 7px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
     .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
     #hullBar { background: linear-gradient(90deg, #d95d39, #f0a202); }
     #sailBar { background: linear-gradient(90deg, #5c9ead, #b8e0d2); }
@@ -75,179 +112,201 @@
       font-size: 11px;
       cursor: pointer;
     }
-    button:hover { background: rgba(255, 211, 138, 0.3); }
-    button.danger {
-      background: rgba(200, 60, 45, 0.25);
-      border-color: rgba(255, 130, 110, 0.55);
-    }
+    button:hover, button.active { background: rgba(255, 211, 138, 0.34); }
+    button.danger { background: rgba(200, 60, 45, 0.28); border-color: rgba(255, 130, 110, 0.55); }
 
     input[type="text"] {
       background: rgba(0, 0, 0, 0.35);
       color: #ffd38a;
       border: 1px solid rgba(246, 231, 203, 0.3);
       border-radius: 5px;
-      padding: 4px 7px;
-      width: 96px;
+      padding: 4px 6px;
+      width: 84px;
       font: inherit;
       font-size: 11px;
       text-transform: uppercase;
     }
-
-    input[type="range"] { width: 70px; accent-color: #ffd38a; cursor: pointer; }
-
-    label.toggle {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 11px; cursor: pointer;
-    }
+    input[type="range"] { width: 64px; accent-color: #ffd38a; }
+    label.toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; }
 
     #statusBanner {
       align-self: center;
-      padding: 6px 14px;
+      padding: 5px 12px;
       border-radius: 999px;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.05em;
-      background: rgba(180, 48, 32, 0.85);
+      background: rgba(180, 48, 32, 0.88);
       border: 1px solid rgba(255, 200, 180, 0.5);
       opacity: 0;
       transition: opacity 0.15s ease;
     }
     #statusBanner.show { opacity: 1; }
 
-    .controls { font-size: 11px; line-height: 1.45; opacity: 0.9; }
+    .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .desktop-controls { font-size: 11px; line-height: 1.45; opacity: 0.9; }
 
-    .compass {
-      width: 58px; height: 58px;
-      border-radius: 50%;
-      border: 1px solid rgba(246, 231, 203, 0.35);
-      background: rgba(24, 15, 11, 0.72);
-      position: relative;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .arrow {
-      position: absolute;
-      width: 3px; height: 22px;
-      transform-origin: 50% 100%;
-      bottom: 50%;
-      border-radius: 2px;
-    }
-    #windArrow { background: #6fd3ff; }
-    #shipArrow { background: #ffd38a; height: 16px; width: 4px; }
-
-    #edgeMarkers {
-      position: fixed;
-      inset: 0;
+    .mobile-controls {
+      display: none;
+      width: 100%;
+      justify-content: space-between;
+      align-items: flex-end;
       pointer-events: none;
-      overflow: hidden;
     }
-    .edge-arrow {
+    body.mode-mobile .desktop-controls { display: none; }
+    body.mode-mobile .mobile-controls { display: flex; }
+
+    .pad-zone { pointer-events: auto; touch-action: none; }
+    .dpad {
+      position: relative;
+      width: 144px; height: 144px;
+      border-radius: 50%;
+      background: rgba(24, 15, 11, 0.62);
+      border: 1px solid rgba(246, 231, 203, 0.28);
+    }
+    .dpad-btn {
       position: absolute;
-      width: 0; height: 0;
-      border-left: 7px solid transparent;
-      border-right: 7px solid transparent;
-      border-bottom: 14px solid #fff;
-      transform-origin: center center;
-      filter: drop-shadow(0 0 4px rgba(0,0,0,0.8));
+      width: 46px; height: 46px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 700;
+      background: rgba(255, 211, 138, 0.18);
+      border: 1px solid rgba(255, 211, 138, 0.45);
+    }
+    .dpad-up { left: 49px; top: 4px; }
+    .dpad-down { left: 49px; bottom: 4px; }
+    .dpad-left { left: 4px; top: 49px; }
+    .dpad-right { right: 4px; top: 49px; }
+
+    .sail-pad { display: flex; gap: 10px; align-items: center; }
+    .sail-btn {
+      width: 68px; height: 68px;
+      border-radius: 16px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700;
+      background: rgba(111, 211, 255, 0.18);
+      border: 1px solid rgba(111, 211, 255, 0.5);
     }
   </style>
 </head>
 <body>
+  <div id="oilOverlay"></div>
   <div id="edgeMarkers"></div>
+  <div id="damageLayer"></div>
 
   <div class="hud">
     <div class="top-bar">
-      <!-- Status Bars -->
       <div class="panel bars">
         <div class="bar-wrap">
-          <span class="label" style="width:46px">Корпус</span>
+          <span class="label" style="width:44px">Корпус</span>
           <div class="bar-bg"><div id="hullBar" class="bar-fill"></div></div>
-          <span id="hullTxt" class="label" style="width:32px;text-align:right">100%</span>
+          <span id="hullTxt" class="label" style="width:30px;text-align:right">100</span>
         </div>
         <div class="bar-wrap">
-          <span class="label" style="width:46px">Парус</span>
+          <span class="label" style="width:44px">Парус</span>
           <div class="bar-bg"><div id="sailBar" class="bar-fill"></div></div>
-          <span id="sailTxt" class="label" style="width:32px;text-align:right">100%</span>
+          <span id="sailTxt" class="label" style="width:30px;text-align:right">100</span>
         </div>
       </div>
 
-      <!-- Speed & Wind -->
       <div class="panel row">
-        <div>
-          <div class="label">Скорость</div>
-          <div id="speedTxt" class="value">0 уз</div>
-        </div>
-        <div>
-          <div class="label">Ветер</div>
-          <div id="windTxt" class="value">16 м/с</div>
-        </div>
-        <div class="compass" title="Синий — ветер, жёлтый — нос корабля">
-          <div id="windArrow" class="arrow"></div>
-          <div id="shipArrow" class="arrow"></div>
-        </div>
+        <div><div class="label">Скорость</div><div id="speedTxt" class="value">0 уз</div></div>
+        <div><div class="label">Ветер</div><div id="windTxt" class="value">16 м/с</div></div>
+        <button id="uiModeBtn" title="Переключить раскладку ПК / Моб">HUD: Авто</button>
       </div>
 
-      <!-- Options -->
       <div class="panel row">
         <label class="toggle"><input id="botsToggle" type="checkbox" checked /><span>Боты (6)</span></label>
         <label class="toggle"><input id="ramToggle" type="checkbox" checked /><span>Таран</span></label>
-        <button id="audioBtn">Звук: выкл</button>
-        <input id="volSlider" type="range" min="0" max="1" step="0.01" value="0.45" title="Громкость" />
+        <button id="audioBtn">Звук</button>
+        <input id="volSlider" type="range" min="0" max="1" step="0.01" value="0.45" />
         <button id="resetBtn">↺ R</button>
       </div>
 
-      <!-- Co-op Room Panel -->
-      <div class="panel col" style="min-width: 220px;">
-        <div class="row" style="justify-content: space-between;">
-          <span class="label">Кооп (комнаты)</span>
+      <div class="panel col" style="min-width:196px;">
+        <div class="row" style="justify-content:space-between;">
+          <span class="label">Кооп</span>
           <span id="coopStatus" class="label" style="color:#ffd38a;">офлайн</span>
         </div>
-        <div id="coopIdle" class="col">
-          <div class="row">
-            <button id="createRoomBtn">Создать комнату</button>
-          </div>
-          <div class="row">
-            <input id="roomInput" type="text" placeholder="DUNE-123" maxlength="10" />
-            <button id="joinRoomBtn">Войти</button>
-          </div>
+        <div id="coopIdle" class="row">
+          <button id="createRoomBtn">Создать комнату</button>
+          <input id="roomInput" type="text" placeholder="DUNE-123" maxlength="10" />
+          <button id="joinRoomBtn">Войти</button>
         </div>
         <div id="coopActive" class="row" style="display:none;">
-          <span id="roomCodeTxt" class="value" style="font-size:13px;">DUNE-000</span>
+          <span id="roomCodeTxt" class="value">DUNE-000</span>
           <button id="copyRoomBtn">Копир.</button>
           <button id="leaveRoomBtn" class="danger">Выйти</button>
         </div>
       </div>
     </div>
 
-    <div id="statusBanner">ЛЕВЕНТИК — ЗАЖМИ W ИЛИ УХОДИ В ГАЛС</div>
+    <div id="statusBanner">ЛЕВЕНТИК — ВПЕРЁД (W) ИЛИ В ГАЛС</div>
 
     <div class="bottom-bar">
-      <div class="panel controls">
-        <b>A / D</b> — руль (в воздухе крутит корпус) &nbsp;|&nbsp;
-        <b>Q / E</b> — парус (против / по часовой) &nbsp;|&nbsp;
-        <b>W</b> — медленный ход против ветра (до 20 уз) &nbsp;|&nbsp;
-        <b>Space</b> — дрифт &nbsp;|&nbsp;
-        <b>R</b> — сброс на полюс
+      <div class="panel desktop-controls">
+        <b>A/D</b> — руль (в воздухе крутит корпус) &nbsp;|&nbsp;
+        <b>Q/E</b> — парус (против/по часовой) &nbsp;|&nbsp;
+        <b>W</b> — ход против ветра &nbsp;|&nbsp;
+        <b>Space</b> — тормоз/дрифт &nbsp;|&nbsp;
+        <b>R</b> — сброс
+      </div>
+      <div class="mobile-controls">
+        <div class="pad-zone dpad">
+          <button class="dpad-btn dpad-up" data-touch="up">▲</button>
+          <button class="dpad-btn dpad-down" data-touch="down">▼</button>
+          <button class="dpad-btn dpad-left" data-touch="left">◀</button>
+          <button class="dpad-btn dpad-right" data-touch="right">▶</button>
+        </div>
+        <div class="pad-zone sail-pad">
+          <button class="sail-btn" data-touch="sailQ">↺<span style="font-size:10px">Парус</span></button>
+          <button class="sail-btn" data-touch="sailE">↻<span style="font-size:10px">Парус</span></button>
+        </div>
       </div>
     </div>
   </div>
 
   <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-      }
-    }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
   </script>
 
   <script type="module">
     import * as THREE from 'three';
 
-    // --- PLANET & PHYSICS CONSTANTS ---
-    const PLANET_R = 190;
-    const GRAVITY = 17.5;          // slightly lower for extra jumpiness
-    const MAX_MANUAL_SPEED = 10.3; // ~20 knots
+    // --- UI MODE (AUTO / DESKTOP / MOBILE) ---
+    const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    let uiMode = 'auto';
+    const uiModeBtn = document.getElementById('uiModeBtn');
+    function applyUiMode() {
+      const mobile = uiMode === 'mobile' || (uiMode === 'auto' && isTouchDevice);
+      document.body.classList.toggle('mode-mobile', mobile);
+      uiModeBtn.textContent = uiMode === 'auto' ? 'HUD: Авто' : uiMode === 'mobile' ? 'HUD: Моб' : 'HUD: ПК';
+    }
+    uiModeBtn.addEventListener('click', () => {
+      uiMode = uiMode === 'auto' ? 'mobile' : uiMode === 'mobile' ? 'desktop' : 'auto';
+      applyUiMode();
+    });
+    applyUiMode();
 
-    // --- SCENE & RENDERER ---
+    // --- INPUT BUS ---
+    const keys = {};
+    const touchState = { up: false, down: false, left: false, right: false, sailQ: false, sailE: false };
+    addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyR') resetPlayer(); });
+    addEventListener('keyup', (e) => { keys[e.code] = false; });
+    document.querySelectorAll('[data-touch]').forEach((btn) => {
+      const k = btn.dataset.touch;
+      const on = (e) => { e.preventDefault(); touchState[k] = true; btn.classList.add('active'); };
+      const off = (e) => { e.preventDefault(); touchState[k] = false; btn.classList.remove('active'); };
+      btn.addEventListener('pointerdown', on);
+      btn.addEventListener('pointerup', off);
+      btn.addEventListener('pointercancel', off);
+      btn.addEventListener('pointerleave', off);
+    });
+
+    // --- SCENE & CONSTANTS ---
+    const PLANET_R = 190;
+    const GRAVITY = 16.5;
+    const MAX_MANUAL_SPEED = 10.3;
+
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x281510);
     scene.fog = new THREE.FogExp2(0x361d15, 0.0022);
@@ -257,13 +316,9 @@
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.BasicShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // --- LIGHTS ---
-    const hemi = new THREE.HemisphereLight(0xffb88c, 0x26160f, 0.95);
-    scene.add(hemi);
-
+    scene.add(new THREE.HemisphereLight(0xffb88c, 0x26160f, 0.95));
     const sun = new THREE.DirectionalLight(0xffcb96, 1.55);
     sun.position.set(280, 220, -240);
     sun.castShadow = true;
@@ -276,59 +331,48 @@
     moon.position.set(-420, 280, -520);
     scene.add(moon);
 
-    // --- PIXELATED PROCEDURAL TEXTURES ---
+    // --- PIXEL TEXTURES ---
     function makePixelTex(size, drawFn) {
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      const ctx = c.getContext('2d');
-      drawFn(ctx, size);
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d'); drawFn(ctx, size);
       const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = tex.minFilter = THREE.NearestFilter;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       return tex;
     }
-
     const sandTex = makePixelTex(16, (ctx, s) => {
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const v = 175 + Math.floor(Math.sin(x * 0.7 + y * 0.6) * 14 + (Math.random() - 0.5) * 18);
-          ctx.fillStyle = `rgb(${v + 28}, ${v - 8}, ${v - 54})`;
-          ctx.fillRect(x, y, 1, 1);
-        }
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const v = 175 + Math.floor(Math.sin(x * 0.7 + y * 0.6) * 14 + (Math.random() - 0.5) * 18);
+        ctx.fillStyle = `rgb(${v + 28}, ${v - 8}, ${v - 54})`;
+        ctx.fillRect(x, y, 1, 1);
       }
     });
     sandTex.repeat.set(24, 16);
 
     const woodTex = makePixelTex(8, (ctx, s) => {
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const shade = 82 + ((y % 3 === 0) ? -14 : 8) + Math.floor(Math.random() * 12);
-          ctx.fillStyle = `rgb(${shade + 24}, ${shade - 4}, ${shade - 26})`;
-          ctx.fillRect(x, y, 1, 1);
-        }
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const shade = 82 + ((y % 3 === 0) ? -14 : 8) + Math.floor(Math.random() * 12);
+        ctx.fillStyle = `rgb(${shade + 24}, ${shade - 4}, ${shade - 26})`;
+        ctx.fillRect(x, y, 1, 1);
       }
     });
 
     const sailTex = makePixelTex(8, (ctx, s) => {
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          ctx.fillStyle = (x % 4 < 2) ? '#efe2c6' : '#a83c2c';
-          ctx.fillRect(x, y, 1, 1);
-        }
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        ctx.fillStyle = (x % 4 < 2) ? '#efe2c6' : '#a83c2c';
+        ctx.fillRect(x, y, 1, 1);
       }
     });
 
-    // --- SPHERICAL DUNE HEIGHT ---
+    // --- SPHERICAL PLANET ---
     function getTerrainRadius(dir) {
-      const x = dir.x, y = dir.y, z = dir.z;
-      const dune1 = Math.sin(x * 9.0 + z * 6.5) * Math.cos(y * 8.0) * 3.8;
-      const dune2 = Math.sin(z * 14.0 - y * 10.5) * 2.1;
-      const dune3 = Math.cos(x * 22.0 + y * 18.0 + z * 20.0) * 0.75;
-      return PLANET_R + dune1 + dune2 + dune3;
+      const { x, y, z } = dir;
+      return PLANET_R
+        + Math.sin(x * 9.0 + z * 6.5) * Math.cos(y * 8.0) * 3.8
+        + Math.sin(z * 14.0 - y * 10.5) * 2.1
+        + Math.cos(x * 22.0 + y * 18.0 + z * 20.0) * 0.75;
     }
 
-    // Build Planet Mesh
     const planetGeo = new THREE.SphereGeometry(PLANET_R, 72, 48);
     const pPos = planetGeo.attributes.position;
     const tmpDir = new THREE.Vector3();
@@ -338,67 +382,120 @@
       pPos.setXYZ(i, tmpDir.x * r, tmpDir.y * r, tmpDir.z * r);
     }
     planetGeo.computeVertexNormals();
-    const planetMesh = new THREE.Mesh(
-      planetGeo,
-      new THREE.MeshStandardMaterial({
-        map: sandTex,
-        roughness: 0.95,
-        metalness: 0.02,
-        flatShading: true
-      })
-    );
+    const planetMesh = new THREE.Mesh(planetGeo, new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.95, flatShading: true }));
     planetMesh.receiveShadow = true;
     scene.add(planetMesh);
 
-    // --- COLLIDABLE ROCKS ---
+    function randomDirAwayFromSpawn() {
+      let dir;
+      do {
+        dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
+      } while (dir.y > 0.95);
+      return dir;
+    }
+
+    function placeOnSphere(obj, dir, heightOffset = 0) {
+      const surfR = getTerrainRadius(dir);
+      obj.position.copy(dir).multiplyScalar(surfR + heightOffset);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      obj.quaternion.copy(q);
+      obj.rotateY(Math.random() * Math.PI * 2);
+    }
+
+    // --- ENVIRONMENT: ROCKS, BUILDINGS, RAMPS, CACTI, OIL PUDDLES ---
     const rocks = [];
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b4735, roughness: 0.92, flatShading: true });
-    for (let i = 0; i < 44; i++) {
-      const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
-      if (dir.y > 0.96) continue; // keep north pole spawn clear
-      const radius = 2.1 + Math.random() * 3.0;
-      const surfR = getTerrainRadius(dir);
-      const pos = dir.clone().multiplyScalar(surfR + radius * 0.35);
-      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(radius, 0), rockMat);
-      mesh.position.copy(pos);
+    for (let i = 0; i < 36; i++) {
+      const dir = randomDirAwayFromSpawn();
+      const r = 2.0 + Math.random() * 2.8;
+      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+      mesh.position.copy(dir).multiplyScalar(getTerrainRadius(dir) + r * 0.35);
       mesh.rotation.set(Math.random(), Math.random(), Math.random());
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
       scene.add(mesh);
-      rocks.push({ pos, r: radius * 0.92 });
+      rocks.push({ pos: mesh.position.clone(), r: r * 0.92 });
     }
 
-    // --- AUDIO (Web Audio API) ---
-    let audioCtx = null, masterGain = null, windGain = null, audioOn = false;
-    function initAudio() {
-      if (audioCtx) return;
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      masterGain = audioCtx.createGain();
-      masterGain.gain.value = parseFloat(volSlider.value);
-      masterGain.connect(audioCtx.destination);
-
-      const bufSize = audioCtx.sampleRate * 2;
-      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = buf;
-      noise.loop = true;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 320;
-      filter.Q.value = 0.8;
-
-      windGain = audioCtx.createGain();
-      windGain.gain.value = 0.16;
-
-      noise.connect(filter);
-      filter.connect(windGain);
-      windGain.connect(masterGain);
-      noise.start();
+    const buildings = [];
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xb08a64, roughness: 0.9, flatShading: true });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x733b28, roughness: 0.85, flatShading: true });
+    for (let i = 0; i < 16; i++) {
+      const dir = randomDirAwayFromSpawn();
+      const g = new THREE.Group();
+      const w = 4.2 + Math.random() * 2.5, h = 4.5 + Math.random() * 3.5;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), wallMat);
+      body.position.y = h / 2 - 0.5;
+      g.add(body);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.82, 2.2, 4), roofMat);
+      roof.position.y = h + 0.5;
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
+      placeOnSphere(g, dir, 0);
+      scene.add(g);
+      buildings.push({ pos: g.position.clone(), r: w * 0.68 });
     }
+
+    const ramps = [];
+    const rampMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xd0a26c, flatShading: true });
+    for (let i = 0; i < 14; i++) {
+      const dir = randomDirAwayFromSpawn();
+      const g = new THREE.Group();
+      const wedge = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.8, 9.0), rampMat);
+      wedge.position.set(0, 1.3, 0);
+      wedge.rotation.x = 0.28;
+      g.add(wedge);
+      placeOnSphere(g, dir, 0.1);
+      scene.add(g);
+      ramps.push({ pos: g.position.clone(), up: dir.clone(), r: 4.5 });
+    }
+
+    const cacti = [];
+    const cactusMat = new THREE.MeshStandardMaterial({ color: 0x3f7a44, roughness: 0.9, flatShading: true });
+    for (let i = 0; i < 24; i++) {
+      const dir = randomDirAwayFromSpawn();
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 9.5, 7), cactusMat);
+      trunk.position.y = 4.4;
+      g.add(trunk);
+      const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.2, 6), cactusMat);
+      arm1.position.set(1.1, 5.2, 0);
+      arm1.rotation.z = -0.6;
+      g.add(arm1);
+      const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.8, 6), cactusMat);
+      arm2.position.set(-1.0, 6.2, 0);
+      arm2.rotation.z = 0.55;
+      g.add(arm2);
+      placeOnSphere(g, dir, 0);
+      scene.add(g);
+      cacti.push({ pos: g.position.clone(), r: 2.0, cd: 0 });
+    }
+
+    const oilPuddles = [];
+    const oilMat = new THREE.MeshStandardMaterial({ color: 0x16121a, roughness: 0.18, metalness: 0.45 });
+    for (let i = 0; i < 18; i++) {
+      const dir = randomDirAwayFromSpawn();
+      const rad = 5.5 + Math.random() * 4.5;
+      const puddle = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.05, 0.3, 14), oilMat);
+      placeOnSphere(puddle, dir, 0.18);
+      scene.add(puddle);
+      oilPuddles.push({ pos: puddle.position.clone(), r: rad });
+    }
+
+    // --- AUDIO ---
+    let audioCtx = null, masterGain = null, audioOn = false;
+    const volSlider = document.getElementById('volSlider');
+    const audioBtn = document.getElementById('audioBtn');
+    audioBtn.addEventListener('click', () => {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+      }
+      audioOn = !audioOn;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      masterGain.gain.value = audioOn ? parseFloat(volSlider.value) : 0;
+      audioBtn.textContent = audioOn ? 'Звук: вкл' : 'Звук';
+    });
+    volSlider.addEventListener('input', () => { if (masterGain && audioOn) masterGain.gain.value = parseFloat(volSlider.value); });
 
     function playCrunch(strength = 1) {
       if (!audioOn || !audioCtx) return;
@@ -407,84 +504,87 @@
       const g = audioCtx.createGain();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(140 + Math.random() * 60, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
-      g.gain.setValueAtTime(Math.min(0.45, 0.2 * strength), now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      osc.connect(g);
-      g.connect(masterGain);
-      osc.start(now);
-      osc.stop(now + 0.24);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+      g.gain.setValueAtTime(Math.min(0.4, 0.18 * strength), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(g); g.connect(masterGain);
+      osc.start(now); osc.stop(now + 0.22);
     }
 
-    // --- DEBRIS & DUST ---
-    const debris = [];
-    const plankGeo = new THREE.BoxGeometry(0.9, 0.18, 0.35);
-    const plankMat = new THREE.MeshStandardMaterial({ map: woodTex, flatShading: true });
-    const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.7, 10);
+    // --- FLOATING DAMAGE NUMBERS ---
+    const damageLayer = document.getElementById('damageLayer');
+    const floaters = [];
+    function spawnDamageText(worldPos, text, color = '#ff5a4a') {
+      const el = document.createElement('div');
+      el.className = 'dmg-float';
+      el.textContent = text;
+      el.style.color = color;
+      damageLayer.appendChild(el);
+      floaters.push({ el, pos: worldPos.clone(), life: 1.05, maxLife: 1.05 });
+    }
 
-    function spawnDebris(origin, upDir, count = 5, power = 12, colorHex = null) {
-      const tangent = new THREE.Vector3(1, 0, 0);
-      if (Math.abs(upDir.x) > 0.9) tangent.set(0, 0, 1);
-      const b1 = new THREE.Vector3().crossVectors(upDir, tangent).normalize();
-      const b2 = new THREE.Vector3().crossVectors(upDir, b1).normalize();
-      for (let i = 0; i < count; i++) {
-        const mat = colorHex ? new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true }) : plankMat;
-        const mesh = new THREE.Mesh(Math.random() < 0.25 ? barrelGeo : plankGeo, mat);
-        mesh.position.copy(origin).addScaledVector(upDir, 0.8);
-        scene.add(mesh);
-        const vel = new THREE.Vector3()
-          .addScaledVector(b1, (Math.random() - 0.5) * power)
-          .addScaledVector(b2, (Math.random() - 0.5) * power)
-          .addScaledVector(upDir, 4 + Math.random() * power * 0.75);
-        debris.push({
-          mesh, vel,
-          rot: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
-          life: 3.5 + Math.random() * 2.0
-        });
+    function updateFloaters(dt) {
+      const proj = new THREE.Vector3();
+      for (let i = floaters.length - 1; i >= 0; i--) {
+        const f = floaters[i];
+        f.life -= dt;
+        const up = f.pos.clone().normalize();
+        f.pos.addScaledVector(up, 5.5 * dt);
+        proj.copy(f.pos).project(camera);
+        if (proj.z < 1) {
+          f.el.style.left = `${(proj.x * 0.5 + 0.5) * innerWidth}px`;
+          f.el.style.top = `${(-proj.y * 0.5 + 0.5) * innerHeight}px`;
+          f.el.style.opacity = Math.max(0, f.life / f.maxLife).toFixed(2);
+        } else {
+          f.el.style.opacity = '0';
+        }
+        if (f.life <= 0) { f.el.remove(); floaters.splice(i, 1); }
       }
     }
 
-    // --- SHIP MESH BUILDER (16-segment rounder barrel wheels + indestructible ram) ---
+    // --- OVERHEAD 3D HP BAR SPRITE ---
+    function createHpBarSprite() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 96; canvas.height = 18;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(4.8, 0.9, 1);
+      sprite.position.set(0, 8.6, 0);
+      function draw(hp) {
+        const pct = Math.max(0, Math.min(1, hp / 100));
+        ctx.clearRect(0, 0, 96, 18);
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
+        ctx.fillRect(0, 2, 96, 14);
+        ctx.fillStyle = pct > 0.55 ? '#5fd35f' : pct > 0.25 ? '#f5b841' : '#e04f3e';
+        ctx.fillRect(3, 5, Math.round(90 * pct), 8);
+        tex.needsUpdate = true;
+      }
+      draw(100);
+      return { sprite, draw };
+    }
+
+    // --- SHIP MESH BUILDER ---
     function buildShipMesh({ sailColor = null, hasRam = true } = {}) {
       const root = new THREE.Group();
       const hullMat = new THREE.MeshStandardMaterial({ map: woodTex, flatShading: true });
-
       const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 6.2), hullMat);
       hull.position.y = 1.05;
-      hull.castShadow = true;
       root.add(hull);
 
-      const bow = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 1.8), hullMat);
-      bow.position.set(0, 1.25, -3.4);
-      root.add(bow);
-
-      // Indestructible narrow long ram
       const ramGroup = new THREE.Group();
       const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, metalness: 0.7, roughness: 0.35, flatShading: true });
-      const spikeGeo = new THREE.ConeGeometry(0.42, 4.6, 6);
-      spikeGeo.rotateX(-Math.PI / 2);
-      const spike = new THREE.Mesh(spikeGeo, ironMat);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.42, 4.6, 6).rotateX(-Math.PI / 2), ironMat);
       spike.position.set(0, 1.12, -6.3);
       ramGroup.add(spike);
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 1.2), ironMat);
-      collar.position.set(0, 1.12, -4.1);
-      ramGroup.add(collar);
       ramGroup.visible = hasRam;
       root.add(ramGroup);
 
-      // 16-segment barrel wheels
+      const wheelGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.05, 16).rotateZ(Math.PI / 2);
       const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1d, flatShading: true });
-      const wheelGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.05, 16);
-      wheelGeo.rotateZ(Math.PI / 2);
-      const wheelOffsets = [
-        [-1.6, 0.85, -2.0], [1.6, 0.85, -2.0],
-        [-1.6, 0.85,  2.0], [1.6, 0.85,  2.0]
-      ];
-      const wheels = wheelOffsets.map(([wx, wy, wz]) => {
-        const w = new THREE.Mesh(wheelGeo, wheelMat);
-        w.position.set(wx, wy, wz);
-        root.add(w);
-        return w;
+      const wheels = [[-1.6,0.85,-2],[1.6,0.85,-2],[-1.6,0.85,2],[1.6,0.85,2]].map(([x,y,z]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,y,z); root.add(w); return w;
       });
 
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 6.2, 8), hullMat);
@@ -493,431 +593,296 @@
 
       const sailPivot = new THREE.Group();
       sailPivot.position.set(0, 4.4, -0.4);
-      const sailMat = new THREE.MeshStandardMaterial({
-        map: sailColor ? null : sailTex,
-        color: sailColor ?? 0xffffff,
-        side: THREE.DoubleSide,
-        flatShading: true
-      });
+      const sailMat = new THREE.MeshStandardMaterial({ map: sailColor ? null : sailTex, color: sailColor ?? 0xffffff, side: THREE.DoubleSide, flatShading: true });
       const sailMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.6, 0.14), sailMat);
       sailMesh.position.set(0, 0.2, 0.25);
       sailPivot.add(sailMesh);
       root.add(sailPivot);
 
-      const flag = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.35, 1.4),
-        new THREE.MeshBasicMaterial({ color: 0x6fd3ff })
-      );
-      flag.position.set(0, 7.2, 0.6);
-      root.add(flag);
+      const hpBar = createHpBarSprite();
+      root.add(hpBar.sprite);
 
       scene.add(root);
-      return { root, ramGroup, wheels, sailPivot, sailMesh, mast, flag };
+      return { root, ramGroup, wheels, sailPivot, sailMesh, hpBar };
     }
 
-    // --- GLOBAL GREAT-CIRCLE WIND ---
+    // --- GLOBAL WIND ---
     let windAxis = new THREE.Vector3(1, 0.25, 0.3).normalize();
     let targetWindAxis = windAxis.clone();
-    let windSpeed = 16;
-    let targetWindSpeed = 16;
-    let windTimer = 16;
-
+    let windSpeed = 16, windTimer = 15;
     function updateWind(dt) {
       windTimer -= dt;
       if (windTimer <= 0) {
         windTimer = 14 + Math.random() * 10;
-        targetWindAxis.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
-        targetWindSpeed = 11 + Math.random() * 12;
+        targetWindAxis.set(Math.random()*2-1, Math.random()*2-1, Math.random()*2-1).normalize();
+        windSpeed = 11 + Math.random() * 12;
       }
       windAxis.lerp(targetWindAxis, dt * 0.35).normalize();
-      windSpeed += (targetWindSpeed - windSpeed) * dt * 0.4;
+    }
+    function getWindAt(dir) {
+      const w = new THREE.Vector3().crossVectors(windAxis, dir);
+      return w.lengthSq() < 1e-4 ? new THREE.Vector3(1,0,0) : w.normalize();
     }
 
-    function getWindAt(posDir) {
-      const w = new THREE.Vector3().crossVectors(windAxis, posDir);
-      if (w.lengthSq() < 0.0001) return new THREE.Vector3(1, 0, 0);
-      return w.normalize();
-    }
-
-    // --- SHIP ORIENTATION & 4-WHEEL SURFACE NORMAL ---
     function getSurfaceNormalFrom4Wheels(ship) {
       const upSphere = ship.pos.clone().normalize();
       const fwd = ship.fwd.clone().sub(upSphere.clone().multiplyScalar(ship.fwd.dot(upSphere))).normalize();
       const right = new THREE.Vector3().crossVectors(fwd, upSphere).normalize();
-
-      const fl = ship.pos.clone().addScaledVector(fwd, 2.0).addScaledVector(right, -1.6).normalize();
-      const fr = ship.pos.clone().addScaledVector(fwd, 2.0).addScaledVector(right,  1.6).normalize();
-      const bl = ship.pos.clone().addScaledVector(fwd,-2.0).addScaledVector(right, -1.6).normalize();
-      const br = ship.pos.clone().addScaledVector(fwd,-2.0).addScaledVector(right,  1.6).normalize();
-
-      const pFL = fl.clone().multiplyScalar(getTerrainRadius(fl));
-      const pFR = fr.clone().multiplyScalar(getTerrainRadius(fr));
-      const pBL = bl.clone().multiplyScalar(getTerrainRadius(bl));
-      const pBR = br.clone().multiplyScalar(getTerrainRadius(br));
-
-      const diag1 = pFR.sub(pBL);
-      const diag2 = pFL.sub(pBR);
-      const n = new THREE.Vector3().crossVectors(diag1, diag2).normalize();
-      if (n.dot(upSphere) < 0) n.negate();
-      return n;
+      const fl = ship.pos.clone().addScaledVector(fwd, 2).addScaledVector(right, -1.6).normalize();
+      const fr = ship.pos.clone().addScaledVector(fwd, 2).addScaledVector(right,  1.6).normalize();
+      const bl = ship.pos.clone().addScaledVector(fwd,-2).addScaledVector(right, -1.6).normalize();
+      const br = ship.pos.clone().addScaledVector(fwd,-2).addScaledVector(right,  1.6).normalize();
+      const d1 = fr.multiplyScalar(getTerrainRadius(fr)).sub(bl.multiplyScalar(getTerrainRadius(bl)));
+      const d2 = fl.multiplyScalar(getTerrainRadius(fl)).sub(br.multiplyScalar(getTerrainRadius(br)));
+      const n = new THREE.Vector3().crossVectors(d1, d2).normalize();
+      return n.dot(upSphere) < 0 ? n.negate() : n;
     }
 
     // --- PLAYER ---
     const playerVisual = buildShipMesh({ hasRam: true });
     const player = {
-      pos: new THREE.Vector3(0, getTerrainRadius(new THREE.Vector3(0, 1, 0)) + 2, 0),
+      pos: new THREE.Vector3(0, getTerrainRadius(new THREE.Vector3(0,1,0)) + 2, 0),
       vel: new THREE.Vector3(),
       fwd: new THREE.Vector3(0, 0, -1),
       tiltUp: new THREE.Vector3(0, 1, 0),
       sailYaw: 0,
-      hullHp: 100,
+      hp: 100,
       sailHp: 100,
-      grounded: false,
       inNoGo: false,
-      shake: 0
+      oilTimer: 0,
+      hitCd: 0
     };
-
     function resetPlayer() {
-      const up = new THREE.Vector3(0, 1, 0);
+      const up = new THREE.Vector3(0,1,0);
       player.pos.copy(up).multiplyScalar(getTerrainRadius(up) + 2.2);
-      player.vel.set(0, 0, 0);
-      player.fwd.set(0, 0, -1);
-      player.tiltUp.copy(up);
-      player.sailYaw = 0;
-      player.hullHp = 100;
-      player.sailHp = 100;
-      player.shake = 0;
-      playerVisual.mast.rotation.set(0, 0, 0);
+      player.vel.set(0,0,0); player.fwd.set(0,0,-1); player.tiltUp.copy(up);
+      player.sailYaw = 0; player.hp = 100; player.sailHp = 100; player.oilTimer = 0;
+      playerVisual.hpBar.draw(100);
     }
 
     // --- BOTS (6) ---
     const botColors = [0x4c9a84, 0xd48f3b, 0x7b63a6, 0x3b82b8, 0xc75c5c, 0x8ea848];
     let bots = [];
-
+    const botsToggle = document.getElementById('botsToggle');
+    const ramToggle = document.getElementById('ramToggle');
     function spawnBots() {
-      clearBots(false);
+      clearBots();
       for (let i = 0; i < 6; i++) {
-        const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
-        const surfR = getTerrainRadius(dir);
+        const dir = randomDirAwayFromSpawn();
         const visual = buildShipMesh({ sailColor: botColors[i], hasRam: false });
-        const fwd = new THREE.Vector3(1, 0, 0).cross(dir).normalize();
         bots.push({
           visual,
-          pos: dir.clone().multiplyScalar(surfR + 2),
+          pos: dir.clone().multiplyScalar(getTerrainRadius(dir) + 2),
           vel: new THREE.Vector3(),
-          fwd,
+          fwd: new THREE.Vector3(1,0,0).cross(dir).normalize(),
           tiltUp: dir.clone(),
-          sailYaw: 0,
-          hp: 100,
-          seed: Math.random() * 100,
-          color: botColors[i]
+          sailYaw: 0, hp: 100, seed: Math.random()*100, color: botColors[i], hitCd: 0
         });
       }
     }
+    function clearBots() { for (const b of bots) scene.remove(b.visual.root); bots = []; }
+    botsToggle.addEventListener('change', () => botsToggle.checked ? spawnBots() : clearBots());
+    ramToggle.addEventListener('change', () => { playerVisual.ramGroup.visible = ramToggle.checked; });
+    document.getElementById('resetBtn').addEventListener('click', resetPlayer);
+    if (botsToggle.checked) spawnBots();
 
-    function clearBots(withDebris = true) {
-      for (const b of bots) {
-        if (withDebris) spawnDebris(b.pos, b.pos.clone().normalize(), 6, 15, b.color);
-        scene.remove(b.visual.root);
-      }
-      bots = [];
-      if (withDebris) playCrunch(0.7);
-    }
-
-    // --- CO-OP (PeerJS ROOMS) ---
-    let peer = null;
-    let isHost = false;
-    let roomCode = '';
-    const conns = new Map();       // peerId -> DataConnection
-    const remoteShips = new Map(); // peerId -> { visual, targetPos, targetQuat, sailYaw, color, lastSeen }
-    const remoteColors = [0xff77aa, 0x55e6c1, 0xf7b731, 0x70a1ff, 0xcd84f1];
-    let netTick = 0;
-
+    // --- PEERJS CO-OP ---
+    let peer = null, isHost = false, roomCode = '';
+    const conns = new Map(), remoteShips = new Map();
     const coopStatus = document.getElementById('coopStatus');
     const coopIdle = document.getElementById('coopIdle');
     const coopActive = document.getElementById('coopActive');
     const roomCodeTxt = document.getElementById('roomCodeTxt');
     const roomInput = document.getElementById('roomInput');
 
-    function setCoopUI(active, statusText, code = '') {
-      coopStatus.textContent = statusText;
-      coopIdle.style.display = active ? 'none' : 'flex';
-      coopActive.style.display = active ? 'flex' : 'none';
-      if (code) roomCodeTxt.textContent = code;
-    }
-
-    function getOrCreateRemote(peerId) {
-      if (remoteShips.has(peerId)) return remoteShips.get(peerId);
-      const color = remoteColors[remoteShips.size % remoteColors.length];
-      const visual = buildShipMesh({ sailColor: color, hasRam: true });
-      const entry = {
-        visual,
-        pos: player.pos.clone(),
-        targetPos: player.pos.clone(),
-        targetQuat: new THREE.Quaternion(),
-        sailYaw: 0,
-        color
-      };
-      remoteShips.set(peerId, entry);
-      return entry;
-    }
-
-    function handleNetData(fromId, msg) {
-      if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'state') {
-        const rs = getOrCreateRemote(fromId);
-        rs.targetPos.set(msg.p[0], msg.p[1], msg.p[2]);
-        rs.targetQuat.set(msg.q[0], msg.q[1], msg.q[2], msg.q[3]);
-        rs.sailYaw = msg.s || 0;
-        rs.visual.ramGroup.visible = !!msg.r;
-      } else if (msg.type === 'wind' && !isHost) {
-        windAxis.set(msg.a[0], msg.a[1], msg.a[2]).normalize();
-        windSpeed = msg.v;
-      }
-    }
-
     function wireConn(conn) {
       conns.set(conn.peer, conn);
-      conn.on('data', (data) => handleNetData(conn.peer, data));
+      conn.on('data', (msg) => {
+        if (!msg) return;
+        if (msg.type === 'state') {
+          let rs = remoteShips.get(conn.peer);
+          if (!rs) {
+            rs = { visual: buildShipMesh({ sailColor: 0xff77aa, hasRam: true }), pos: player.pos.clone(), targetPos: player.pos.clone(), targetQuat: new THREE.Quaternion(), sailYaw: 0, hp: 100, color: 0xff77aa };
+            remoteShips.set(conn.peer, rs);
+          }
+          rs.targetPos.set(...msg.p);
+          rs.targetQuat.set(...msg.q);
+          rs.sailYaw = msg.s || 0;
+          rs.hp = msg.h ?? 100;
+          rs.visual.hpBar.draw(rs.hp);
+        } else if (msg.type === 'wind' && !isHost) {
+          windAxis.set(...msg.a).normalize();
+          windSpeed = msg.v;
+        } else if (msg.type === 'hit') {
+          player.hp = Math.max(0, player.hp - msg.dmg);
+          playerVisual.hpBar.draw(player.hp);
+          spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 6), `-${msg.dmg}`);
+          playCrunch(1);
+        }
+      });
+      conn.on('open', () => { coopStatus.textContent = isHost ? `хост (${conns.size})` : 'в сети'; });
       conn.on('close', () => {
         conns.delete(conn.peer);
         const rs = remoteShips.get(conn.peer);
         if (rs) { scene.remove(rs.visual.root); remoteShips.delete(conn.peer); }
-        coopStatus.textContent = isHost ? `хост (${conns.size})` : 'офлайн';
-      });
-      conn.on('open', () => {
-        if (isHost) coopStatus.textContent = `хост (${conns.size})`;
-        else coopStatus.textContent = 'в сети';
       });
     }
-
     function leaveRoom() {
       for (const c of conns.values()) { try { c.close(); } catch {} }
       conns.clear();
       for (const rs of remoteShips.values()) scene.remove(rs.visual.root);
       remoteShips.clear();
       if (peer) { try { peer.destroy(); } catch {} peer = null; }
-      isHost = false;
-      roomCode = '';
-      setCoopUI(false, 'офлайн');
+      isHost = false; roomCode = '';
+      coopStatus.textContent = 'офлайн'; coopIdle.style.display = 'flex'; coopActive.style.display = 'none';
     }
-
     document.getElementById('createRoomBtn').addEventListener('click', () => {
-      leaveRoom();
-      roomCode = 'DUNE-' + Math.floor(100 + Math.random() * 899);
-      isHost = true;
-      setCoopUI(true, 'создаю...', roomCode);
+      leaveRoom(); roomCode = 'DUNE-' + Math.floor(100 + Math.random()*899); isHost = true;
+      roomCodeTxt.textContent = roomCode; coopIdle.style.display = 'none'; coopActive.style.display = 'flex';
       peer = new Peer(roomCode);
-      peer.on('open', () => setCoopUI(true, 'хост (0)', roomCode));
-      peer.on('connection', (conn) => wireConn(conn));
-      peer.on('error', () => setCoopUI(false, 'ошибка'));
+      peer.on('open', () => { coopStatus.textContent = 'хост (0)'; });
+      peer.on('connection', wireConn);
     });
-
     document.getElementById('joinRoomBtn').addEventListener('click', () => {
-      const code = roomInput.value.trim().toUpperCase();
-      if (!code) return;
-      leaveRoom();
-      isHost = false;
-      roomCode = code;
-      setCoopUI(true, 'вход...', roomCode);
+      const code = roomInput.value.trim().toUpperCase(); if (!code) return;
+      leaveRoom(); roomCode = code; isHost = false;
+      roomCodeTxt.textContent = roomCode; coopIdle.style.display = 'none'; coopActive.style.display = 'flex';
       peer = new Peer();
-      peer.on('open', () => {
-        const conn = peer.connect(code);
-        wireConn(conn);
-      });
-      peer.on('error', () => setCoopUI(false, 'не найдено'));
+      peer.on('open', () => wireConn(peer.connect(code)));
     });
-
-    document.getElementById('copyRoomBtn').addEventListener('click', () => {
-      if (roomCode) navigator.clipboard?.writeText(roomCode);
-    });
-
+    document.getElementById('copyRoomBtn').addEventListener('click', () => navigator.clipboard?.writeText(roomCode));
     document.getElementById('leaveRoomBtn').addEventListener('click', leaveRoom);
 
-    // --- INPUT & UI ---
-    const keys = {};
-    addEventListener('keydown', (e) => {
-      keys[e.code] = true;
-      if (e.code === 'KeyR') resetPlayer();
-    });
-    addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-    const hullBar = document.getElementById('hullBar');
-    const sailBar = document.getElementById('sailBar');
-    const hullTxt = document.getElementById('hullTxt');
-    const sailTxt = document.getElementById('sailTxt');
-    const speedTxt = document.getElementById('speedTxt');
-    const windTxt = document.getElementById('windTxt');
-    const windArrow = document.getElementById('windArrow');
-    const shipArrow = document.getElementById('shipArrow');
-    const statusBanner = document.getElementById('statusBanner');
-    const audioBtn = document.getElementById('audioBtn');
-    const volSlider = document.getElementById('volSlider');
-    const botsToggle = document.getElementById('botsToggle');
-    const ramToggle = document.getElementById('ramToggle');
-    const edgeMarkers = document.getElementById('edgeMarkers');
-
-    audioBtn.addEventListener('click', () => {
-      initAudio();
-      audioOn = !audioOn;
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      audioBtn.textContent = audioOn ? 'Звук: вкл' : 'Звук: выкл';
-      masterGain.gain.value = audioOn ? parseFloat(volSlider.value) : 0;
-    });
-    volSlider.addEventListener('input', () => {
-      if (masterGain && audioOn) masterGain.gain.value = parseFloat(volSlider.value);
-    });
-    botsToggle.addEventListener('change', () => {
-      if (botsToggle.checked) spawnBots(); else clearBots(true);
-    });
-    ramToggle.addEventListener('change', () => {
-      playerVisual.ramGroup.visible = ramToggle.checked;
-    });
-    document.getElementById('resetBtn').addEventListener('click', resetPlayer);
-
-    if (botsToggle.checked) spawnBots();
-
-    // --- PHYSICS STEP ON SPHERE ---
+    // --- PHYSICS STEP ---
     function stepShip(ship, dt, steerInput, sailInput, drift, manualUpwind, isPlayer) {
+      if (ship.hitCd > 0) ship.hitCd -= dt;
       const up = ship.pos.clone().normalize();
-      // Keep fwd tangent to sphere
       ship.fwd.sub(up.clone().multiplyScalar(ship.fwd.dot(up))).normalize();
       const right = new THREE.Vector3().crossVectors(ship.fwd, up).normalize();
       const windVec = getWindAt(up);
-
-      const distR = ship.pos.length();
       const surfR = getTerrainRadius(up);
-      const onGround = distR <= surfR + 0.45;
-      if (isPlayer) ship.grounded = onGround;
+      const onGround = ship.pos.length() <= surfR + 0.45;
 
-      // Radial gravity toward planet center
       ship.vel.addScaledVector(up, -GRAVITY * dt);
-
       if (onGround) {
         const vRad = ship.vel.dot(up);
         ship.pos.copy(up).multiplyScalar(surfR + 0.12);
-
-        if (vRad < -13 && isPlayer) {
-          const dmg = Math.min(28, (-vRad - 11) * 1.4);
-          ship.hullHp = Math.max(0, ship.hullHp - dmg);
-          ship.shake = 0.55;
-          spawnDebris(ship.pos, up, 4, 12);
-          playCrunch(dmg / 14);
-        }
-        // Extra bouncy pop off dune crests
-        if (vRad < 0) ship.vel.addScaledVector(up, -vRad * 1.32);
-
-        const speedHoriz = ship.vel.clone().sub(up.clone().multiplyScalar(ship.vel.dot(up))).length();
-        const turnAngle = steerInput * dt * (1.25 + Math.min(1.65, speedHoriz * 0.08));
-        ship.fwd.applyAxisAngle(up, turnAngle).normalize();
+        if (vRad < 0) ship.vel.addScaledVector(up, -vRad * 1.34);
+        const horiz = ship.vel.clone().sub(up.clone().multiplyScalar(ship.vel.dot(up))).length();
+        ship.fwd.applyAxisAngle(up, steerInput * dt * (1.25 + Math.min(1.65, horiz * 0.08))).normalize();
       } else if (isPlayer) {
-        // Spin mid-air on A / D
         ship.fwd.applyAxisAngle(up, steerInput * dt * 2.9).normalize();
       }
 
-      // Sail trim (E clockwise, Q counter-clockwise)
       ship.sailYaw = THREE.MathUtils.clamp(ship.sailYaw + sailInput * dt * 1.9, -1.45, 1.45);
-
-      const headingToWind = Math.acos(THREE.MathUtils.clamp(ship.fwd.dot(windVec.clone().negate()), -1, 1));
-      const inNoGo = headingToWind < THREE.MathUtils.degToRad(38);
+      const inNoGo = Math.acos(THREE.MathUtils.clamp(ship.fwd.dot(windVec.clone().negate()), -1, 1)) < THREE.MathUtils.degToRad(38);
       if (isPlayer) ship.inNoGo = inNoGo;
 
-      const sailNormal = ship.fwd.clone().applyAxisAngle(up, ship.sailYaw);
-      const sailEff = Math.abs(sailNormal.dot(windVec));
       const sailHpFactor = isPlayer ? Math.max(0.25, ship.sailHp / 100) : 1;
+      const sailEff = Math.abs(ship.fwd.clone().applyAxisAngle(up, ship.sailYaw).dot(windVec));
+      if (!inNoGo) ship.vel.addScaledVector(ship.fwd, windSpeed * sailEff * sailHpFactor * (onGround ? 1.55 : 0.45) * dt);
+      else if (isPlayer && manualUpwind && onGround) {
+        const cur = ship.vel.dot(ship.fwd);
+        if (cur < MAX_MANUAL_SPEED) ship.vel.addScaledVector(ship.fwd, Math.min(5.2 * dt, MAX_MANUAL_SPEED - cur));
+      }
 
-      if (!inNoGo && (!isPlayer || ship.hullHp > 0)) {
-        const thrust = windSpeed * sailEff * sailHpFactor * (onGround ? 1.55 : 0.45);
-        ship.vel.addScaledVector(ship.fwd, thrust * dt);
-      } else if (isPlayer && manualUpwind && onGround && ship.hullHp > 0) {
-        // Slow manual crawl against wind up to ~20 knots
-        const curFwd = ship.vel.dot(ship.fwd);
-        if (curFwd < MAX_MANUAL_SPEED) {
-          ship.vel.addScaledVector(ship.fwd, Math.min(5.2 * dt, MAX_MANUAL_SPEED - curFwd));
+      // Oil puddle slow
+      if (isPlayer) {
+        let inOil = false;
+        for (const p of oilPuddles) {
+          if (ship.pos.distanceTo(p.pos) < p.r) { inOil = true; ship.oilTimer = 2.5; break; }
+        }
+        if (ship.oilTimer > 0) {
+          if (!inOil) ship.oilTimer = Math.max(0, ship.oilTimer - dt);
+          ship.vel.multiplyScalar(1 - Math.min(0.9, 1.9 * dt));
+        }
+        document.getElementById('oilOverlay').classList.toggle('active', ship.oilTimer > 0);
+      }
+
+      // Ramps launch
+      for (const rmp of ramps) {
+        if (ship.pos.distanceTo(rmp.pos) < rmp.r && onGround && ship.vel.length() > 7) {
+          ship.vel.addScaledVector(rmp.up, 16.5 * dt * 10);
         }
       }
 
-      // Tangent velocity decomposition for juicy drift
-      const fwdSpd = ship.vel.dot(ship.fwd);
-      const sideSpd = ship.vel.dot(right);
-      const latFric = onGround ? (drift ? 0.55 : 4.1) : 0.1;
-      const fwdDrag = onGround ? (inNoGo && !manualUpwind ? 1.15 : 0.34) : 0.06;
+      // Cacti tear sail (no hull damage)
+      if (isPlayer) {
+        for (const c of cacti) {
+          if (c.cd > 0) { c.cd -= dt; continue; }
+          if (ship.pos.distanceTo(c.pos) < c.r + 1.8) {
+            c.cd = 1.4;
+            const dmg = 14;
+            ship.sailHp = Math.max(0, ship.sailHp - dmg);
+            spawnDamageText(ship.pos.clone().addScaledVector(up, 6.5), `-${dmg} парус`, '#6fd3ff');
+            playCrunch(0.7);
+          }
+        }
+      }
 
-      ship.vel.addScaledVector(right, -sideSpd * Math.min(1, latFric * dt));
-      ship.vel.addScaledVector(ship.fwd, -fwdSpd * Math.min(1, fwdDrag * dt));
-
+      const fwdSpd = ship.vel.dot(ship.fwd), sideSpd = ship.vel.dot(right);
+      ship.vel.addScaledVector(right, -sideSpd * Math.min(1, (onGround ? (drift ? 0.55 : 4.1) : 0.1) * dt));
+      ship.vel.addScaledVector(ship.fwd, -fwdSpd * Math.min(1, (onGround ? (inNoGo && !manualUpwind ? 1.15 : 0.34) : 0.06) * dt));
       ship.pos.addScaledVector(ship.vel, dt);
 
-      // Rock collisions
-      for (const rk of rocks) {
-        const diff = ship.pos.clone().sub(rk.pos);
-        const dist = diff.length();
-        const minDist = rk.r + 2.2;
-        if (dist < minDist && dist > 0.001) {
+      // Collisions with rocks & buildings
+      const solids = rocks.concat(buildings);
+      for (const rk of solids) {
+        const diff = ship.pos.clone().sub(rk.pos), dist = diff.length(), minD = rk.r + 2.2;
+        if (dist < minD && dist > 1e-3) {
           const n = diff.divideScalar(dist);
-          ship.pos.copy(rk.pos).addScaledVector(n, minDist);
-          const ramHit = isPlayer && ramToggle.checked && ship.fwd.dot(n.clone().negate()) > 0.65;
+          ship.pos.copy(rk.pos).addScaledVector(n, minD);
           const imp = Math.max(0, -ship.vel.dot(n));
-          ship.vel.addScaledVector(n, 1.55 * imp).multiplyScalar(0.72);
-          if (imp > 5 && isPlayer) {
+          ship.vel.addScaledVector(n, 1.5 * imp).multiplyScalar(0.74);
+          if (isPlayer && imp > 5 && ship.hitCd <= 0) {
+            const ramHit = ramToggle.checked && ship.fwd.dot(n.clone().negate()) > 0.65;
             if (!ramHit) {
-              ship.hullHp = Math.max(0, ship.hullHp - Math.min(36, (imp - 4) * 1.8));
-              spawnDebris(ship.pos, up, 5, 14);
+              const dmg = Math.min(35, Math.round((imp - 4) * 1.8));
+              ship.hp = Math.max(0, ship.hp - dmg);
+              playerVisual.hpBar.draw(ship.hp);
+              spawnDamageText(ship.pos.clone().addScaledVector(up, 7), `-${dmg}`);
+              ship.hitCd = 0.35;
             }
-            ship.shake = Math.min(0.8, imp * 0.03);
             playCrunch(imp / 12);
           }
         }
       }
 
-      // Smooth 4-wheel surface normal tilting
       const targetUp = onGround ? getSurfaceNormalFrom4Wheels(ship) : up;
       ship.tiltUp.lerp(targetUp, 1 - Math.exp(-8.5 * dt)).normalize();
     }
 
     function syncVisual(visual, ship, dt) {
       visual.root.position.copy(ship.pos);
-      const fwdProj = ship.fwd.clone().sub(ship.tiltUp.clone().multiplyScalar(ship.fwd.dot(ship.tiltUp))).normalize();
-      const rightProj = new THREE.Vector3().crossVectors(fwdProj, ship.tiltUp).normalize();
-      const m = new THREE.Matrix4().makeBasis(rightProj, ship.tiltUp, fwdProj.clone().negate());
-      visual.root.quaternion.setFromRotationMatrix(m);
-
+      const fwd = ship.fwd.clone().sub(ship.tiltUp.clone().multiplyScalar(ship.fwd.dot(ship.tiltUp))).normalize();
+      const right = new THREE.Vector3().crossVectors(fwd, ship.tiltUp).normalize();
+      visual.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, ship.tiltUp, fwd.clone().negate()));
       visual.sailPivot.rotation.y = ship.sailYaw;
       const spd = ship.vel.length();
       for (const w of visual.wheels) w.rotation.x -= spd * dt * 0.85;
-      visual.sailMesh.scale.z = ship.inNoGo ? 0.55 + Math.sin(performance.now() * 0.03) * 0.25 : 1.0 + Math.min(0.6, spd * 0.02);
     }
 
     // --- EDGE-OF-SCREEN TARGET ARROWS ---
+    const edgeMarkers = document.getElementById('edgeMarkers');
     function updateEdgeMarkers() {
       edgeMarkers.innerHTML = '';
       const targets = [];
       for (const b of bots) targets.push({ pos: b.pos, color: '#' + b.color.toString(16).padStart(6, '0') });
       for (const rs of remoteShips.values()) targets.push({ pos: rs.pos, color: '#' + rs.color.toString(16).padStart(6, '0') });
-
-      const proj = new THREE.Vector3();
-      const pad = 26;
+      const proj = new THREE.Vector3(), pad = 26;
       for (const t of targets) {
         proj.copy(t.pos).project(camera);
         const behind = proj.z > 1;
-        let sx = (proj.x * 0.5 + 0.5) * innerWidth;
-        let sy = (-proj.y * 0.5 + 0.5) * innerHeight;
+        let sx = (proj.x * 0.5 + 0.5) * innerWidth, sy = (-proj.y * 0.5 + 0.5) * innerHeight;
         if (!behind && sx > pad && sx < innerWidth - pad && sy > pad && sy < innerHeight - pad) continue;
-
-        let dx = sx - innerWidth / 2;
-        let dy = sy - innerHeight / 2;
+        let dx = sx - innerWidth / 2, dy = sy - innerHeight / 2;
         if (behind) { dx = -dx; dy = -dy; }
         const angle = Math.atan2(dy, dx);
-        const maxX = innerWidth / 2 - pad;
-        const maxY = innerHeight / 2 - pad;
-        const scale = Math.min(maxX / Math.max(1, Math.abs(Math.cos(angle))), maxY / Math.max(1, Math.abs(Math.sin(angle))));
-        const ex = innerWidth / 2 + Math.cos(angle) * scale;
-        const ey = innerHeight / 2 + Math.sin(angle) * scale;
-
+        const scale = Math.min((innerWidth / 2 - pad) / Math.max(1, Math.abs(Math.cos(angle))), (innerHeight / 2 - pad) / Math.max(1, Math.abs(Math.sin(angle))));
         const el = document.createElement('div');
         el.className = 'edge-arrow';
-        el.style.left = `${ex - 7}px`;
-        el.style.top = `${ey - 7}px`;
+        el.style.left = `${innerWidth / 2 + Math.cos(angle) * scale - 7}px`;
+        el.style.top = `${innerHeight / 2 + Math.sin(angle) * scale - 7}px`;
         el.style.borderBottomColor = t.color;
         el.style.transform = `rotate(${angle + Math.PI / 2}rad)`;
         edgeMarkers.appendChild(el);
@@ -925,127 +890,91 @@
     }
 
     // --- MAIN LOOP ---
-    const camPosSmoothed = player.pos.clone().add(new THREE.Vector3(0, 12, 22));
-    let last = performance.now();
+    const camPos = player.pos.clone().add(new THREE.Vector3(0, 12, 22));
+    let last = performance.now(), netTick = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
       updateWind(dt);
 
-      const steer = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
-      const sailIn = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0);
-      const drift = !!keys['Space'];
-      const manualUpwind = !!keys['KeyW'];
+      const steer = (keys['KeyA'] || touchState.left ? 1 : 0) - (keys['KeyD'] || touchState.right ? 1 : 0);
+      const sailIn = (keys['KeyQ'] || touchState.sailQ ? 1 : 0) - (keys['KeyE'] || touchState.sailE ? 1 : 0);
+      const drift = !!(keys['Space'] || touchState.down);
+      const manualUpwind = !!(keys['KeyW'] || touchState.up);
 
       stepShip(player, dt, steer, sailIn, drift, manualUpwind, true);
       syncVisual(playerVisual, player, dt);
 
-      // Bots update
+      // Bots & ramming
       for (const b of bots) {
-        const bSteer = Math.sin(now * 0.0007 + b.seed) * 0.85;
-        const bSail = Math.sin(now * 0.0005 + b.seed) * 0.45;
-        stepShip(b, dt, bSteer, bSail, false, false, false);
+        stepShip(b, dt, Math.sin(now * 0.0007 + b.seed) * 0.85, Math.sin(now * 0.0005 + b.seed) * 0.45, false, false, false);
         syncVisual(b.visual, b, dt);
-
         const diff = b.pos.clone().sub(player.pos);
-        if (diff.length() < 4.6) {
+        if (diff.length() < 4.8 && b.hitCd <= 0) {
           const n = diff.normalize();
           const rammed = ramToggle.checked && player.fwd.dot(n) > 0.55;
+          const dmg = rammed ? 35 : 15;
+          b.hp = Math.max(0, b.hp - dmg);
+          b.visual.hpBar.draw(b.hp);
           b.vel.addScaledVector(n, rammed ? 18 : 9);
-          if (rammed) {
-            b.hp -= 35;
-            spawnDebris(b.pos, b.pos.clone().normalize(), 6, 16, b.color);
-            player.shake = 0.45;
-            playCrunch(1.1);
+          b.hitCd = 0.5;
+          spawnDamageText(b.pos.clone().addScaledVector(b.pos.clone().normalize(), 7.5), `-${dmg}`, rammed ? '#ffd38a' : '#ff5a4a');
+          playCrunch(rammed ? 1.2 : 0.7);
+          if (b.hp <= 0) {
+            const dir = randomDirAwayFromSpawn();
+            b.pos.copy(dir).multiplyScalar(getTerrainRadius(dir) + 2);
+            b.vel.set(0,0,0); b.hp = 100; b.visual.hpBar.draw(100);
           }
         }
       }
 
-      // Remote players interpolation & network broadcast
-      for (const rs of remoteShips.values()) {
+      // Remote players
+      for (const [pid, rs] of remoteShips.entries()) {
         rs.pos.lerp(rs.targetPos, 1 - Math.exp(-10 * dt));
         rs.visual.root.position.copy(rs.pos);
         rs.visual.root.quaternion.slerp(rs.targetQuat, 1 - Math.exp(-10 * dt));
         rs.visual.sailPivot.rotation.y = rs.sailYaw;
-      }
-
-      netTick += dt;
-      if (conns.size > 0 && netTick > 0.055) {
-        netTick = 0;
-        const q = playerVisual.root.quaternion;
-        const stateMsg = {
-          type: 'state',
-          p: [player.pos.x, player.pos.y, player.pos.z],
-          q: [q.x, q.y, q.z, q.w],
-          s: player.sailYaw,
-          r: ramToggle.checked
-        };
-        const windMsg = isHost ? { type: 'wind', a: [windAxis.x, windAxis.y, windAxis.z], v: windSpeed } : null;
-        for (const c of conns.values()) {
-          if (c.open) {
-            c.send(stateMsg);
-            if (windMsg) c.send(windMsg);
+        if (rs.pos.distanceTo(player.pos) < 4.8 && player.hitCd <= 0) {
+          const conn = conns.get(pid);
+          if (conn?.open && ramToggle.checked) {
+            conn.send({ type: 'hit', dmg: 30 });
+            spawnDamageText(rs.pos.clone().addScaledVector(rs.pos.clone().normalize(), 7.5), '-30', '#ffd38a');
+            player.hitCd = 0.6;
           }
         }
       }
 
-      // Debris update
-      for (let i = debris.length - 1; i >= 0; i--) {
-        const dObj = debris[i];
-        dObj.life -= dt;
-        const upD = dObj.mesh.position.clone().normalize();
-        dObj.vel.addScaledVector(upD, -GRAVITY * 1.2 * dt);
-        dObj.mesh.position.addScaledVector(dObj.vel, dt);
-        dObj.mesh.rotation.x += dObj.rot.x * dt;
-        dObj.mesh.rotation.y += dObj.rot.y * dt;
-        const sr = getTerrainRadius(upD);
-        if (dObj.mesh.position.length() < sr + 0.15) {
-          dObj.mesh.position.copy(upD).multiplyScalar(sr + 0.15);
-          dObj.vel.multiplyScalar(0.5);
-        }
-        if (dObj.life <= 0) { scene.remove(dObj.mesh); debris.splice(i, 1); }
+      // Network send
+      netTick += dt;
+      if (conns.size > 0 && netTick > 0.06) {
+        netTick = 0;
+        const q = playerVisual.root.quaternion;
+        const msg = { type: 'state', p: [player.pos.x, player.pos.y, player.pos.z], q: [q.x, q.y, q.z, q.w], s: player.sailYaw, h: player.hp };
+        const wMsg = isHost ? { type: 'wind', a: [windAxis.x, windAxis.y, windAxis.z], v: windSpeed } : null;
+        for (const c of conns.values()) if (c.open) { c.send(msg); if (wMsg) c.send(wMsg); }
       }
 
-      // Dynamic chase camera with lag & drift offset
+      // Camera
       const up = player.pos.clone().normalize();
       const right = new THREE.Vector3().crossVectors(player.fwd, up).normalize();
-      const driftOffset = drift ? right.clone().multiplyScalar(steer * -4.2) : new THREE.Vector3();
-      const desiredCam = player.pos.clone()
-        .addScaledVector(player.fwd, -21)
-        .addScaledVector(up, 10.5)
-        .add(driftOffset);
-      camPosSmoothed.lerp(desiredCam, 1 - Math.exp(-4.2 * dt));
-      camera.position.copy(camPosSmoothed);
-      if (player.shake > 0) {
-        camera.position.addScaledVector(right, (Math.random() - 0.5) * player.shake);
-        player.shake = Math.max(0, player.shake - dt * 2.2);
-      }
-      camera.up.lerp(up, 1 - Math.exp(-5.0 * dt));
+      const desiredCam = player.pos.clone().addScaledVector(player.fwd, -21).addScaledVector(up, 10.5).addScaledVector(right, drift ? steer * -4.2 : 0);
+      camPos.lerp(desiredCam, 1 - Math.exp(-4.2 * dt));
+      camera.position.copy(camPos);
+      camera.up.lerp(up, 1 - Math.exp(-5 * dt));
       camera.lookAt(player.pos.clone().addScaledVector(up, 2.2));
 
       // HUD
-      hullBar.style.width = `${player.hullHp}%`;
-      sailBar.style.width = `${player.sailHp}%`;
-      hullTxt.textContent = `${Math.round(player.hullHp)}%`;
-      sailTxt.textContent = `${Math.round(player.sailHp)}%`;
-      const knots = Math.round(player.vel.length() * 1.94);
-      speedTxt.textContent = `${knots} уз`;
-      windTxt.textContent = `${Math.round(windSpeed)} м/с`;
-
-      if (player.hullHp <= 0) {
-        statusBanner.textContent = 'КРУШЕНИЕ — НАЖМИ R ДЛЯ СБРОСА';
-        statusBanner.classList.add('show');
-      } else if (player.inNoGo) {
-        statusBanner.textContent = 'ЛЕВЕНТИК — ЗАЖМИ W ИЛИ УХОДИ В ГАЛС';
-        statusBanner.classList.add('show');
-      } else {
-        statusBanner.classList.remove('show');
-      }
+      document.getElementById('hullBar').style.width = `${player.hp}%`;
+      document.getElementById('sailBar').style.width = `${player.sailHp}%`;
+      document.getElementById('hullTxt').textContent = Math.round(player.hp);
+      document.getElementById('sailTxt').textContent = Math.round(player.sailHp);
+      document.getElementById('speedTxt').textContent = `${Math.round(player.vel.length() * 1.94)} уз`;
+      document.getElementById('windTxt').textContent = `${Math.round(windSpeed)} м/с`;
+      document.getElementById('statusBanner').classList.toggle('show', player.inNoGo);
 
       updateEdgeMarkers();
+      updateFloaters(dt);
       renderer.render(scene, camera);
     }
 
@@ -1054,7 +983,6 @@
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
     });
-
     requestAnimationFrame(animate);
   </script>
 </body>
