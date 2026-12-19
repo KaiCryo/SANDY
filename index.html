@@ -148,18 +148,28 @@
     input[type="range"] { width: 64px; accent-color: #ffd38a; }
     label.toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; }
 
-    #statusBanner {
+    #statusBanner, #deathBanner {
       align-self: center;
-      padding: 5px 12px;
+      padding: 6px 14px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: rgba(180, 48, 32, 0.88);
-      border: 1px solid rgba(255, 200, 180, 0.5);
+      background: rgba(180, 48, 32, 0.92);
+      border: 1px solid rgba(255, 200, 180, 0.55);
       opacity: 0;
       transition: opacity 0.15s ease;
+      pointer-events: none;
     }
-    #statusBanner.show { opacity: 1; }
+    #statusBanner.show, #deathBanner.show { opacity: 1; }
+    #deathBanner {
+      pointer-events: auto;
+      display: none;
+      gap: 10px;
+      align-items: center;
+      background: rgba(48, 12, 10, 0.94);
+      font-size: 13px;
+    }
+    #deathBanner.show { display: inline-flex; }
 
     .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
     .desktop-controls { font-size: 11px; line-height: 1.45; opacity: 0.9; }
@@ -275,7 +285,7 @@
         <div><div class="label">Ветер</div><div id="windTxt" class="value">16 м/с</div></div>
         <div><div class="label">Трос</div><div id="ropeTxt" class="value">нет</div></div>
         <button id="classBtn" title="Сменить класс корабля (сброс HP)">Класс: Лёгкий</button>
-        <button id="boostBtn" title="Форсаж (F) — набирается стоя в мазуте">🔥 F</button>
+        <button id="boostBtn" title="Зажать F — форсаж (рвёт трос)">🔥 F</button>
         <button id="uiModeBtn" title="Переключить раскладку ПК / Моб">HUD: Авто</button>
       </div>
 
@@ -305,7 +315,13 @@
       </div>
     </div>
 
-    <div id="statusBanner">ЛЕВЕНТИК — ВПЕРЁД (W) ИЛИ В ГАЛС</div>
+    <div class="col" style="align-items:center; gap:6px;">
+      <div id="statusBanner">ЛЕВЕНТИК — ВПЕРЁД (W) ИЛИ В ГАЛС</div>
+      <div id="deathBanner">
+        <span>КОРАБЛЬ РАЗБИТ</span>
+        <button id="respawnBtn">Возродиться (R)</button>
+      </div>
+    </div>
 
     <div class="bottom-bar">
       <div class="panel desktop-controls">
@@ -313,7 +329,7 @@
         <b>Q/E</b> — парус &nbsp;|&nbsp;
         <b>W</b> — ход против ветра &nbsp;|&nbsp;
         <b>Space</b> — тормоз/дрифт &nbsp;|&nbsp;
-        <b>F</b> — форсаж (рвёт трос) &nbsp;|&nbsp;
+        <b>Зажать F</b> — форсаж &nbsp;|&nbsp;
         <b>G</b> — гарпун &nbsp;|&nbsp;
         <b>Z/X</b> — длина троса &nbsp;|&nbsp;
         <b>R</b> — сброс
@@ -324,7 +340,7 @@
           <div class="stick-knob" id="stickKnob"></div>
         </div>
         <div class="pad-zone sail-pad">
-          <button class="sail-btn boost-btn" id="boostTouchBtn">🔥<span style="font-size:10px">Форсаж</span></button>
+          <button class="sail-btn boost-btn" id="boostTouchBtn">🔥<span style="font-size:10px">Держать</span></button>
           <button class="sail-btn rope-btn" id="ropeTouchBtn">🪝<span style="font-size:10px">Трос</span></button>
           <button class="sail-btn" data-touch="sailQ">↺<span style="font-size:10px">Парус</span></button>
           <button class="sail-btn" data-touch="sailE">↻<span style="font-size:10px">Парус</span></button>
@@ -359,14 +375,13 @@
 
     // --- UNIFIED INPUT BUS ---
     const keys = {};
-    const touchState = { sailQ: false, sailE: false };
+    const touchState = { sailQ: false, sailE: false, boostHold: false };
     const stick = { x: 0, y: 0, active: false, pointerId: null };
 
     addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      if (e.code === 'KeyR') resetPlayer();
+      if (e.code === 'KeyR' && !e.repeat) resetPlayer();
       if (e.code === 'KeyG' && !e.repeat) toggleHarpoon();
-      if (e.code === 'KeyF' && !e.repeat) toggleBoost();
     });
     addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -387,10 +402,16 @@
 
     const boostBtn = document.getElementById('boostBtn');
     const boostTouchBtn = document.getElementById('boostTouchBtn');
-    boostBtn.addEventListener('click', () => { boostBtn.blur(); toggleBoost(); });
-    boostTouchBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); boostTouchBtn.blur(); toggleBoost();
-    });
+    const bindBoostHold = (el) => {
+      const on = (e) => { e.preventDefault(); el.blur(); touchState.boostHold = true; };
+      const off = (e) => { e.preventDefault(); touchState.boostHold = false; };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    };
+    bindBoostHold(boostBtn);
+    bindBoostHold(boostTouchBtn);
 
     const stickBase = document.getElementById('stickBase');
     const stickKnob = document.getElementById('stickKnob');
@@ -437,7 +458,10 @@
         turnMult: 1.0,
         maxManualSpeed: 10.3,
         ramDmg: 35,
-        massInv: 1.0
+        massInv: 1.0,
+        camBack: 25,
+        camUp: 13.5,
+        camLookAhead: 4.5
       },
       heavy: {
         label: 'Бульдозер',
@@ -448,15 +472,18 @@
         turnMult: 0.56,
         maxManualSpeed: 6.5,
         ramDmg: 58,
-        massInv: 0.45
+        massInv: 0.45,
+        camBack: 44,
+        camUp: 24.5,
+        camLookAhead: 9.5
       }
     };
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x281510);
-    scene.fog = new THREE.FogExp2(0x361d15, 0.0022);
+    scene.fog = new THREE.FogExp2(0x361d15, 0.0018);
 
-    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 1200);
+    const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.2, 1400);
     const renderer = new THREE.WebGLRenderer({ antialias: false });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -587,9 +614,51 @@
       placeOnSphere(puddle, dir, 0.18); scene.add(puddle); oilPuddles.push({ pos: puddle.position.clone(), r: rad });
     }
 
-    // --- BOOST PARTICLES ---
-    const BOOST_PARTICLE_COUNT = 48;
-    const boostParticleGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
+    // --- SALVAGE WOOD PICKUPS (REPAIR) ---
+    const woodPickups = [];
+    const pickupGeo = new THREE.BoxGeometry(1.7, 0.55, 0.75);
+    const pickupMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xe6b873, emissive: 0x422608, flatShading: true });
+    function spawnWoodPickups(centerPos, count = 4) {
+      const up = centerPos.clone().normalize();
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(pickupGeo, pickupMat);
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+        const tangent = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+        tangent.sub(up.clone().multiplyScalar(tangent.dot(up))).normalize();
+        const pos = centerPos.clone().addScaledVector(tangent, 2.5 + Math.random() * 4.5);
+        const pUp = pos.clone().normalize();
+        pos.copy(pUp).multiplyScalar(getTerrainRadius(pUp) + 0.65);
+        mesh.position.copy(pos);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pUp);
+        mesh.rotateY(Math.random() * Math.PI * 2);
+        scene.add(mesh);
+        woodPickups.push({ mesh, pos, ttl: 24 });
+      }
+    }
+    function updateWoodPickups(dt) {
+      const pSpec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
+      for (let i = woodPickups.length - 1; i >= 0; i--) {
+        const w = woodPickups[i];
+        w.ttl -= dt;
+        w.mesh.rotateY(dt * 1.4);
+        if (w.ttl <= 0) { scene.remove(w.mesh); woodPickups.splice(i, 1); continue; }
+        if (!player.dead && player.pos.distanceTo(w.pos) < 3.6 * pSpec.scale + 1.4) {
+          const healHp = Math.round(pSpec.maxHp * 0.16);
+          player.hp = Math.min(pSpec.maxHp, player.hp + healHp);
+          player.sailHp = Math.min(100, player.sailHp + 18);
+          playerVisual.sailPivot.visible = player.sailHp > 0;
+          playerVisual.hpBar.draw(player.hp, player.maxHp, false);
+          spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), `+${healHp} ремонт`, '#7be87b');
+          playCrunch(0.35);
+          scene.remove(w.mesh);
+          woodPickups.splice(i, 1);
+        }
+      }
+    }
+
+    // --- BOOST & EXPLOSION PARTICLES ---
+    const BOOST_PARTICLE_COUNT = 72;
+    const boostParticleGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85);
     const boostParticles = [];
     for (let i = 0; i < BOOST_PARTICLE_COUNT; i++) {
       const isSmoke = i % 3 === 0;
@@ -616,6 +685,20 @@
         p.life = p.maxLife; p.mesh.visible = true; p.mesh.scale.setScalar(0.8 * scaleMult);
       }
     }
+    function emitExplosion(centerPos, scaleMult = 1) {
+      const up = centerPos.clone().normalize();
+      for (let k = 0; k < 18; k++) {
+        const p = boostParticles[boostSpawnIdx];
+        boostSpawnIdx = (boostSpawnIdx + 1) % BOOST_PARTICLE_COUNT;
+        const dir = new THREE.Vector3(Math.random()*2-1, Math.random()*1.2, Math.random()*2-1).normalize();
+        p.mesh.position.copy(centerPos).addScaledVector(up, 1.2 * scaleMult);
+        p.vel.copy(dir).multiplyScalar((8 + Math.random() * 14) * scaleMult);
+        p.life = 0.45 + Math.random() * 0.35;
+        p.maxLife = p.life;
+        p.mesh.visible = true;
+        p.mesh.scale.setScalar(1.6 * scaleMult);
+      }
+    }
     function updateBoostParticles(dt) {
       for (const p of boostParticles) {
         if (p.life <= 0) continue;
@@ -624,8 +707,8 @@
         p.mesh.position.addScaledVector(p.vel, dt);
         p.mesh.rotation.x += dt * 4; p.mesh.rotation.y += dt * 3;
         const t = p.life / p.maxLife;
-        p.mesh.material.opacity = p.isSmoke ? t * 0.55 : t * 0.9;
-        p.mesh.scale.setScalar(p.isSmoke ? (1.0 + (1 - t) * 2.1) : (0.35 + t * 0.9));
+        p.mesh.material.opacity = p.isSmoke ? t * 0.55 : t * 0.92;
+        p.mesh.scale.setScalar(p.isSmoke ? (1.0 + (1 - t) * 2.1) : (0.4 + t * 1.1));
       }
     }
 
@@ -636,17 +719,71 @@
     for (let i = 0; i < 52; i++) {
       const mesh = new THREE.Mesh(streamerGeo, streamerMat);
       scene.add(mesh);
-      streamers.push({ mesh, offset: new THREE.Vector3((Math.random()-0.5)*95, 3+Math.random()*22, (Math.random()-0.5)*95), phase: Math.random()*40 });
+      streamers.push({ mesh, offset: new THREE.Vector3((Math.random()-0.5)*110, 4+Math.random()*26, (Math.random()-0.5)*110), phase: Math.random()*40 });
     }
 
-    // --- AUDIO ---
+    // --- AUDIO (SFX + CONTINUOUS WIND / ROLL / BOOST) ---
     let audioCtx = null, masterGain = null, audioOn = false;
+    let windGain = null, windFilter = null, rollGain = null, rollOsc = null, boostGain = null, boostOsc = null;
     const volSlider = document.getElementById('volSlider');
     const audioBtn = document.getElementById('audioBtn');
+
+    function initAmbientAudio() {
+      if (windGain) return;
+      const bufSize = audioCtx.sampleRate * 2;
+      const noiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.04 * white) / 1.04;
+        lastOut = data[i];
+        data[i] *= 2.8;
+      }
+      const noiseSrc = audioCtx.createBufferSource();
+      noiseSrc.buffer = noiseBuf;
+      noiseSrc.loop = true;
+
+      windFilter = audioCtx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 420;
+      windFilter.Q.value = 1.4;
+
+      windGain = audioCtx.createGain();
+      windGain.gain.value = 0.06;
+      noiseSrc.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(masterGain);
+      noiseSrc.start();
+
+      rollOsc = audioCtx.createOscillator();
+      rollOsc.type = 'triangle';
+      rollOsc.frequency.value = 52;
+      rollGain = audioCtx.createGain();
+      rollGain.gain.value = 0.0;
+      rollOsc.connect(rollGain);
+      rollGain.connect(masterGain);
+      rollOsc.start();
+
+      boostOsc = audioCtx.createOscillator();
+      boostOsc.type = 'sawtooth';
+      boostOsc.frequency.value = 88;
+      const boostFilter = audioCtx.createBiquadFilter();
+      boostFilter.type = 'lowpass';
+      boostFilter.frequency.value = 340;
+      boostGain = audioCtx.createGain();
+      boostGain.gain.value = 0.0;
+      boostOsc.connect(boostFilter);
+      boostFilter.connect(boostGain);
+      boostGain.connect(masterGain);
+      boostOsc.start();
+    }
+
     audioBtn.addEventListener('click', () => {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         masterGain = audioCtx.createGain(); masterGain.connect(audioCtx.destination);
+        initAmbientAudio();
       }
       audioOn = !audioOn;
       if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -654,6 +791,21 @@
       audioBtn.textContent = audioOn ? 'Звук: вкл' : 'Звук';
     });
     volSlider.addEventListener('input', () => { if (masterGain && audioOn) masterGain.gain.value = parseFloat(volSlider.value); });
+
+    function updateAmbientAudio(speed, windSpd, boosting, drifting) {
+      if (!audioOn || !audioCtx || !windGain) return;
+      const now = audioCtx.currentTime;
+      const wNorm = Math.min(1, windSpd / 24);
+      windFilter.frequency.setTargetAtTime(260 + wNorm * 680, now, 0.12);
+      windGain.gain.setTargetAtTime(0.03 + wNorm * 0.11, now, 0.12);
+
+      const sNorm = Math.min(1, speed / 18);
+      rollOsc.frequency.setTargetAtTime(42 + sNorm * 85 + (drifting ? 18 : 0), now, 0.08);
+      rollGain.gain.setTargetAtTime(sNorm * (drifting ? 0.16 : 0.09), now, 0.08);
+
+      boostOsc.frequency.setTargetAtTime(boosting ? 115 + sNorm * 70 : 70, now, 0.08);
+      boostGain.gain.setTargetAtTime(boosting ? 0.16 : 0.0, now, 0.08);
+    }
 
     function playCrunch(strength = 1) {
       if (!audioOn || !audioCtx) return;
@@ -690,17 +842,30 @@
     }
 
     function createHpBarSprite() {
-      const canvas = document.createElement('canvas'); canvas.width = 96; canvas.height = 18;
+      const canvas = document.createElement('canvas'); canvas.width = 112; canvas.height = 24;
       const ctx = canvas.getContext('2d'); const tex = new THREE.CanvasTexture(canvas);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
-      sprite.scale.set(4.8, 0.9, 1); sprite.position.set(0, 8.6, 0);
-      function draw(hp, maxHp = 100) {
+      sprite.scale.set(5.6, 1.2, 1); sprite.position.set(0, 8.6, 0);
+      let lastLocked = false;
+      function draw(hp, maxHp = 100, locked = lastLocked) {
+        lastLocked = locked;
         const pct = Math.max(0, Math.min(1, hp / maxHp));
-        ctx.clearRect(0, 0, 96, 18); ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 2, 96, 14);
+        ctx.clearRect(0, 0, 112, 24);
+        if (locked) {
+          ctx.strokeStyle = '#fff5d6';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(2, 2, 108, 20);
+          ctx.fillStyle = '#fff5d6';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText('LOCK', 44, 22);
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillRect(6, 5, 100, 12);
         ctx.fillStyle = pct > 0.55 ? '#5fd35f' : pct > 0.25 ? '#f5b841' : '#e04f3e';
-        ctx.fillRect(3, 5, Math.round(90 * pct), 8); tex.needsUpdate = true;
+        ctx.fillRect(8, 7, Math.round(96 * pct), 8);
+        tex.needsUpdate = true;
       }
-      draw(100, 100); return { sprite, draw };
+      draw(100, 100, false); return { sprite, draw };
     }
 
     // --- SHIPS ---
@@ -717,18 +882,20 @@
       const ramGroup = new THREE.Group();
       const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, metalness: 0.7, roughness: 0.35, flatShading: true });
       if (shipClass === 'heavy') {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.9, 0.7), ironMat);
-        blade.position.set(0, 1.05, -4.4);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.0, 0.8), ironMat);
+        blade.position.set(0, 1.05, -4.5);
         blade.rotation.x = 0.22;
-        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.8, 2.2), ironMat);
-        wingL.position.set(-2.7, 1.05, -3.5);
-        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.8, 2.2), ironMat);
-        wingR.position.set(2.7, 1.05, -3.5);
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.9, 2.4), ironMat);
+        wingL.position.set(-2.8, 1.05, -3.5);
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.9, 2.4), ironMat);
+        wingR.position.set(2.8, 1.05, -3.5);
         ramGroup.add(blade, wingL, wingR);
       } else {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.42, 4.6, 6).rotateX(-Math.PI/2), ironMat);
-        spike.position.set(0, 1.12, -6.3);
-        ramGroup.add(spike);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.72, 8.4, 6).rotateX(-Math.PI/2), ironMat);
+        spike.position.set(0, 1.15, -7.2);
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 1.0), ironMat);
+        collar.position.set(0, 1.08, -3.2);
+        ramGroup.add(spike, collar);
       }
       ramGroup.visible = hasRam;
       bodyGroup.add(ramGroup);
@@ -739,17 +906,16 @@
         const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x,y,z); bodyGroup.add(w); return w;
       });
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 6.2, 8), hullMat); mast.position.set(0, 4.2, -0.4); bodyGroup.add(mast);
-      const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.35, 1.6), new THREE.MeshBasicMaterial({ color: 0x9be7ff })); pennant.position.set(0, 7.2, 0.7); bodyGroup.add(pennant);
       const sailPivot = new THREE.Group(); sailPivot.position.set(0, 4.4, -0.4);
       const sailMat = new THREE.MeshStandardMaterial({ map: sailColor ? null : sailTex, color: sailColor ?? 0xffffff, side: THREE.DoubleSide, flatShading: true });
       const sailMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.6, 0.14), sailMat); sailMesh.position.set(0, 0.2, 0.25); sailPivot.add(sailMesh); bodyGroup.add(sailPivot);
 
       const hpBar = createHpBarSprite();
       hpBar.sprite.position.set(0, shipClass === 'heavy' ? 15.6 : 8.6, 0);
-      hpBar.sprite.scale.set(shipClass === 'heavy' ? 7.6 : 4.8, shipClass === 'heavy' ? 1.4 : 0.9, 1);
+      hpBar.sprite.scale.set(shipClass === 'heavy' ? 8.8 : 5.6, shipClass === 'heavy' ? 1.9 : 1.2, 1);
       root.add(hpBar.sprite);
       scene.add(root);
-      return { root, bodyGroup, ramGroup, wheels, sailPivot, sailMesh, pennant, hpBar, spec };
+      return { root, bodyGroup, ramGroup, wheels, sailPivot, sailMesh, hpBar, spec };
     }
 
     let windAxis = new THREE.Vector3(1, 0.25, 0.3).normalize(), targetWindAxis = windAxis.clone(), windSpeed = 16, windTimer = 15;
@@ -789,8 +955,9 @@
       pos: new THREE.Vector3(0, getTerrainRadius(new THREE.Vector3(0,1,0))+2, 0),
       vel: new THREE.Vector3(), fwd: new THREE.Vector3(0,0,-1), tiltUp: new THREE.Vector3(0,1,0),
       sailYaw: 0, hp: 100, sailHp: 100, inNoGo: false, oilTimer: 0, hitCd: 0,
-      boostCharge: 0, boostActive: false
+      boostCharge: 0, boostActive: false, dead: false
     };
+    const deathBanner = document.getElementById('deathBanner');
     function resetPlayer() {
       const spec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
       player.maxHp = spec.maxHp;
@@ -798,9 +965,12 @@
       player.pos.copy(up).multiplyScalar(getTerrainRadius(up) + 2.2 * spec.scale);
       player.vel.set(0,0,0); player.fwd.set(0,0,-1); player.tiltUp.copy(up);
       player.sailYaw = 0; player.hp = spec.maxHp; player.sailHp = 100; player.oilTimer = 0;
-      player.boostCharge = 0; player.boostActive = false;
-      playerVisual.hpBar.draw(spec.maxHp, spec.maxHp);
+      player.boostCharge = 0; player.boostActive = false; player.dead = false;
+      deathBanner.classList.remove('show');
+      playerVisual.sailPivot.visible = true;
+      playerVisual.hpBar.draw(spec.maxHp, spec.maxHp, false);
     }
+    document.getElementById('respawnBtn').addEventListener('click', resetPlayer);
 
     const classBtn = document.getElementById('classBtn');
     classBtn.addEventListener('click', () => {
@@ -843,13 +1013,20 @@
     const coopStatus = document.getElementById('coopStatus'), coopIdle = document.getElementById('coopIdle'), coopActive = document.getElementById('coopActive');
     const roomCodeTxt = document.getElementById('roomCodeTxt'), roomInput = document.getElementById('roomInput');
 
-    // --- ROPE / HARPOON SYSTEM ---
-    const ROPE_MAX_RANGE = 34, ROPE_MIN_LEN = 10, ROPE_MAX_LEN = 30, ROPE_K = 14.0, ROPE_C = 3.2, ROPE_F_MAX = 65.0, ROPE_SEGMENTS = 14;
-    const ropeGeo = new THREE.BufferGeometry();
-    ropeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ROPE_SEGMENTS + 1) * 3), 3));
-    const ropeLine = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0xc9a679 }));
-    ropeLine.visible = false;
-    scene.add(ropeLine);
+    // --- ROPE / HARPOON SYSTEM (VOLUMETRIC CYLINDER SEGMENTS) ---
+    const ROPE_MAX_RANGE = 48, ROPE_MIN_LEN = 10, ROPE_MAX_LEN = 36, ROPE_K = 10.0, ROPE_C = 2.6, ROPE_F_MAX = 42.0, ROPE_SEGMENTS = 16;
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd8b482, roughness: 0.65, metalness: 0.15 });
+    const ropeSegGeo = new THREE.CylinderGeometry(0.24, 0.24, 1, 8);
+    ropeSegGeo.rotateX(Math.PI / 2);
+    const ropeGroup = new THREE.Group();
+    ropeGroup.visible = false;
+    const ropeMeshes = [];
+    for (let i = 0; i < ROPE_SEGMENTS; i++) {
+      const m = new THREE.Mesh(ropeSegGeo, ropeMat);
+      ropeGroup.add(m);
+      ropeMeshes.push(m);
+    }
+    scene.add(ropeGroup);
 
     const targetReticle = new THREE.Mesh(
       new THREE.RingGeometry(2.5, 3.1, 24),
@@ -858,7 +1035,18 @@
     targetReticle.visible = false;
     scene.add(targetReticle);
 
-    const ropeState = { active: false, targetKind: null, targetId: null, targetLen: 20, overstretchTimer: 0, lastReelTick: 0 };
+    const ropeState = { active: false, targetKind: null, targetId: null, targetLen: 20, overstretchTimer: 0, impactSlackTimer: 0, lastReelTick: 0 };
+
+    function refreshLockFrames() {
+      for (const b of bots) {
+        const locked = ropeState.active && ropeState.targetKind === 'bot' && ropeState.targetId === b.id;
+        b.visual.hpBar.draw(b.hp, b.maxHp, locked);
+      }
+      for (const [pid, rs] of remoteShips.entries()) {
+        const locked = ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === pid;
+        rs.visual.hpBar.draw(rs.hp, rs.maxHp, locked);
+      }
+    }
 
     function hasLineOfSight(fromPos, toPos) {
       const seg = toPos.clone().sub(fromPos);
@@ -868,7 +1056,7 @@
       for (const obs of obstacles) {
         const t = THREE.MathUtils.clamp(obs.pos.clone().sub(fromPos).dot(seg) / lenSq, 0, 1);
         const closest = fromPos.clone().addScaledVector(seg, t);
-        if (closest.distanceTo(obs.pos) < obs.r * 0.95) return false;
+        if (closest.distanceTo(obs.pos) < obs.r * 0.72) return false;
       }
       return true;
     }
@@ -885,21 +1073,21 @@
         if (dist > ROPE_MAX_RANGE || dist < 1) continue;
         const dir = toTarget.clone().normalize();
         const angle = Math.acos(THREE.MathUtils.clamp(player.fwd.dot(dir), -1, 1));
-        if (angle > THREE.MathUtils.degToRad(45)) continue;
-        if (!hasLineOfSight(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 1.4), c.pos.clone().addScaledVector(c.pos.clone().normalize(), 1.4))) continue;
-        const score = dist + angle * 14;
+        if (angle > THREE.MathUtils.degToRad(62)) continue;
+        if (!hasLineOfSight(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 2.2), c.pos.clone().addScaledVector(c.pos.clone().normalize(), 2.2))) continue;
+        const score = dist + angle * 10;
         if (score < bestScore) { bestScore = score; best = c; }
       }
       return best;
     }
 
     function updateTargetReticle(now) {
-      if (ropeState.active) { targetReticle.visible = false; ropeTouchBtn.classList.remove('aimed'); return; }
+      if (ropeState.active || player.dead) { targetReticle.visible = false; ropeTouchBtn.classList.remove('aimed'); return; }
       const aimed = findHarpoonTarget();
       if (!aimed) { targetReticle.visible = false; ropeTouchBtn.classList.remove('aimed'); return; }
       const up = aimed.pos.clone().normalize();
       targetReticle.visible = true;
-      targetReticle.position.copy(aimed.pos).addScaledVector(up, 5.2);
+      targetReticle.position.copy(aimed.pos).addScaledVector(up, 6.2);
       targetReticle.lookAt(camera.position);
       const pulse = 1 + Math.sin(now * 0.012) * 0.14;
       targetReticle.scale.set(pulse, pulse, 1);
@@ -909,8 +1097,10 @@
     function detachHarpoon(reason = 'ОТЦЕП', notifyPeer = true) {
       if (!ropeState.active) return;
       const prevKind = ropeState.targetKind, prevId = ropeState.targetId;
-      ropeState.active = false; ropeState.targetKind = null; ropeState.targetId = null; ropeState.overstretchTimer = 0;
-      ropeLine.visible = false;
+      ropeState.active = false; ropeState.targetKind = null; ropeState.targetId = null;
+      ropeState.overstretchTimer = 0; ropeState.impactSlackTimer = 0;
+      ropeGroup.visible = false;
+      refreshLockFrames();
       if (reason === 'ОБРЫВ') spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 6), 'ОБРЫВ', '#ff7b6b');
       if (notifyPeer && prevKind === 'peer' && prevId) {
         const conn = conns.get(prevId);
@@ -919,6 +1109,7 @@
     }
 
     function toggleHarpoon() {
+      if (player.dead) return;
       if (ropeState.active) { detachHarpoon('ОТЦЕП'); return; }
       const target = findHarpoonTarget();
       if (!target) {
@@ -927,24 +1118,13 @@
       }
       const dist = target.pos.distanceTo(player.pos);
       ropeState.active = true; ropeState.targetKind = target.kind; ropeState.targetId = target.id;
-      ropeState.targetLen = THREE.MathUtils.clamp(dist * 0.85, ROPE_MIN_LEN, ROPE_MAX_LEN);
-      ropeState.overstretchTimer = 0; targetReticle.visible = false; playCrunch(0.5);
+      ropeState.targetLen = THREE.MathUtils.clamp(dist * 0.9, ROPE_MIN_LEN, ROPE_MAX_LEN);
+      ropeState.overstretchTimer = 0; ropeState.impactSlackTimer = 0; targetReticle.visible = false; playCrunch(0.5);
+      refreshLockFrames();
       if (target.kind === 'peer') {
         const conn = conns.get(target.id);
         if (conn?.open) conn.send({ type: 'rope_attach', fromPeer: peer?.id || 'local', len: ropeState.targetLen });
       }
-    }
-
-    function toggleBoost() {
-      if (player.boostActive) { player.boostActive = false; return; }
-      if (player.boostCharge <= 2) {
-        spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 5.5), 'БАК ПУСТ', '#d8c5a3');
-        return;
-      }
-      player.boostActive = true;
-      if (ropeState.active) detachHarpoon('ОБРЫВ');
-      for (const c of conns.values()) if (c.open) c.send({ type: 'rope_detach', reason: 'boost' });
-      playCrunch(0.9);
     }
 
     function resolveShipById(kind, id) {
@@ -970,23 +1150,27 @@
             rs.visual = buildShipMesh({ sailColor: 0xff77aa, hasRam: true, shipClass: rs.shipClass });
           }
           if (msg.v) rs.vel.set(...msg.v);
-          rs.visual.hpBar.draw(rs.hp, rs.maxHp);
+          const locked = ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === conn.peer;
+          rs.visual.hpBar.draw(rs.hp, rs.maxHp, locked);
         } else if (msg.type === 'wind' && !isHost) { windAxis.set(...msg.a).normalize(); windSpeed = msg.v; }
         else if (msg.type === 'hit') {
+          if (player.dead) return;
           const hitByHeavy = msg.fromClass === 'heavy';
           const hitToFront = msg.toFront === true;
-          const dmg = (player.shipClass === 'heavy' && hitToFront && !hitByHeavy) ? 0 : msg.dmg;
+          const dmg = (hitToFront && (player.shipClass === 'heavy' || ramToggle.checked) && !hitByHeavy) ? 0 : msg.dmg;
           if (dmg <= 0) {
-            spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7), 'ОТВАЛ', '#ffd38a');
+            spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7), 'ТАНК', '#ffd38a');
             playCrunch(0.5);
             return;
           }
-          player.hp = Math.max(0, player.hp - dmg); playerVisual.hpBar.draw(player.hp, player.maxHp);
+          player.hp = Math.max(0, player.hp - dmg); playerVisual.hpBar.draw(player.hp, player.maxHp, false);
           spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 6), `-${dmg}`); playCrunch(1);
+          if (player.hp <= 0) killPlayer();
         } else if (msg.type === 'rope_attach') {
           ropeState.active = true; ropeState.targetKind = 'peer'; ropeState.targetId = conn.peer;
           ropeState.targetLen = THREE.MathUtils.clamp(msg.len || 20, ROPE_MIN_LEN, ROPE_MAX_LEN);
-          ropeState.overstretchTimer = 0;
+          ropeState.overstretchTimer = 0; ropeState.impactSlackTimer = 0;
+          refreshLockFrames();
         } else if (msg.type === 'rope_reel') {
           if (ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === conn.peer) {
             ropeState.targetLen = THREE.MathUtils.clamp(msg.len, ROPE_MIN_LEN, ROPE_MAX_LEN);
@@ -1030,7 +1214,32 @@
     document.getElementById('copyRoomBtn').addEventListener('click', () => navigator.clipboard?.writeText(roomCode));
     document.getElementById('leaveRoomBtn').addEventListener('click', leaveRoom);
 
+    function killPlayer() {
+      if (player.dead) return;
+      player.dead = true;
+      player.boostActive = false;
+      detachHarpoon('ОТЦЕП');
+      emitExplosion(player.pos, CLASS_SPECS[player.shipClass].scale);
+      playCrunch(1.6);
+      deathBanner.classList.add('show');
+    }
+
     // --- PHYSICS STEP ---
+    function isShipTouchingOil(ship, spec) {
+      const shipRadius = 2.4 * spec.scale;
+      const bow = ship.pos.clone().addScaledVector(ship.fwd, 2.6 * spec.scale);
+      const stern = ship.pos.clone().addScaledVector(ship.fwd, -2.6 * spec.scale);
+      for (const p of oilPuddles) {
+        const edgeR = p.r + shipRadius + 1.1;
+        if (
+          ship.pos.distanceTo(p.pos) <= edgeR ||
+          bow.distanceTo(p.pos) <= edgeR ||
+          stern.distanceTo(p.pos) <= edgeR
+        ) return true;
+      }
+      return false;
+    }
+
     function stepShip(ship, dt, steerInput, throttleInput, sailInput, isPlayer) {
       if (ship.hitCd > 0) ship.hitCd -= dt;
       const spec = CLASS_SPECS[ship.shipClass] || CLASS_SPECS.light;
@@ -1039,27 +1248,37 @@
       const right = new THREE.Vector3().crossVectors(ship.fwd, up).normalize();
       const windVec = getWindAt(up);
       const surfR = getTerrainRadius(up);
-      const onGround = ship.pos.length() <= surfR + 0.45 * spec.scale;
+      const onGround = ship.pos.length() <= surfR + 0.55 * spec.scale;
 
-      const drift = isPlayer ? (!!keys['Space'] || throttleInput < -0.35) : false;
-      const forwardPush = isPlayer ? Math.max(0, throttleInput, keys['KeyW'] ? 1 : 0) : 0;
+      const dead = isPlayer && ship.dead;
+      const drift = !dead && isPlayer ? (!!keys['Space'] || throttleInput < -0.35) : false;
+      const forwardPush = !dead && isPlayer ? Math.max(0, throttleInput, keys['KeyW'] ? 1 : 0) : 0;
 
       ship.vel.addScaledVector(up, -GRAVITY * dt);
       if (onGround) {
         const vRad = ship.vel.dot(up);
         ship.pos.copy(up).multiplyScalar(surfR + 0.12);
-        if (vRad < 0) ship.vel.addScaledVector(up, -vRad * 1.34);
+        if (vRad < 0) ship.vel.addScaledVector(up, -vRad * 1.25);
         const horiz = ship.vel.clone().sub(up.clone().multiplyScalar(ship.vel.dot(up))).length();
-        ship.fwd.applyAxisAngle(up, steerInput * dt * (1.25 + Math.min(1.65, horiz * 0.08)) * spec.turnMult).normalize();
-      } else if (isPlayer) {
-        ship.fwd.applyAxisAngle(up, steerInput * dt * 2.9 * spec.turnMult).normalize();
+        if (!dead) ship.fwd.applyAxisAngle(up, steerInput * dt * (1.25 + Math.min(1.65, horiz * 0.08)) * spec.turnMult).normalize();
+      } else if (isPlayer && !dead) {
+        ship.fwd.applyAxisAngle(up, steerInput * dt * 2.4 * spec.turnMult).normalize();
       }
 
-      ship.sailYaw = THREE.MathUtils.clamp(ship.sailYaw + sailInput * dt * 1.9, -1.45, 1.45);
-      const inNoGo = Math.acos(THREE.MathUtils.clamp(ship.fwd.dot(windVec.clone().negate()), -1, 1)) < THREE.MathUtils.degToRad(38);
+      if (!dead) ship.sailYaw = THREE.MathUtils.clamp(ship.sailYaw + sailInput * dt * 1.9, -1.45, 1.45);
+      const sailBroken = isPlayer && (ship.sailHp <= 0 || dead);
+      const inNoGo = sailBroken || Math.acos(THREE.MathUtils.clamp(ship.fwd.dot(windVec.clone().negate()), -1, 1)) < THREE.MathUtils.degToRad(38);
       if (isPlayer) ship.inNoGo = inNoGo;
 
       if (isPlayer) {
+        playerVisual.sailPivot.visible = !sailBroken;
+        const wantsBoost = !dead && (!!keys['KeyF'] || touchState.boostHold);
+        const wasBoosting = ship.boostActive;
+        ship.boostActive = wantsBoost && ship.boostCharge > 0.5;
+        if (ship.boostActive && !wasBoosting && ropeState.active) {
+          detachHarpoon('ОБРЫВ');
+          for (const c of conns.values()) if (c.open) c.send({ type: 'rope_detach', reason: 'boost' });
+        }
         if (ship.boostActive) {
           ship.boostCharge = Math.max(0, ship.boostCharge - 20 * dt);
           ship.vel.addScaledVector(ship.fwd, spec.boostAccel * dt);
@@ -1072,8 +1291,8 @@
         boostTouchBtn.classList.toggle('active', ship.boostActive);
       }
 
-      const sailHpFactor = isPlayer ? Math.max(0.25, ship.sailHp / 100) : 1;
-      const sailEff = Math.abs(ship.fwd.clone().applyAxisAngle(up, ship.sailYaw).dot(windVec));
+      const sailHpFactor = isPlayer ? (sailBroken ? 0 : Math.max(0.25, ship.sailHp / 100)) : 1;
+      const sailEff = sailBroken ? 0 : Math.abs(ship.fwd.clone().applyAxisAngle(up, ship.sailYaw).dot(windVec));
       if (!inNoGo) {
         const assist = isPlayer ? forwardPush * 0.25 : 0;
         ship.vel.addScaledVector(ship.fwd, windSpeed * (sailEff + assist) * sailHpFactor * spec.thrustMult * (onGround ? 1.55 : 0.45) * dt);
@@ -1084,55 +1303,68 @@
       }
 
       if (isPlayer) {
-        let inOil = false;
-        for (const p of oilPuddles) if (ship.pos.distanceTo(p.pos) < p.r) { inOil = true; ship.oilTimer = 2.5; break; }
-        if (inOil && ship.vel.length() < 1.85 && !ship.boostActive) {
-          ship.boostCharge = Math.min(100, ship.boostCharge + 20 * dt);
+        const inOil = isShipTouchingOil(ship, spec);
+        if (inOil) {
+          ship.oilTimer = Math.max(ship.oilTimer, 1.6);
+          if (!ship.boostActive && !dead) {
+            const spd = ship.vel.length();
+            const gainRate = spd < 2.2 ? 28 : (drift ? 20 : 12);
+            ship.boostCharge = Math.min(100, ship.boostCharge + gainRate * dt);
+          }
         }
         if (ship.oilTimer > 0) {
           if (!inOil) ship.oilTimer = Math.max(0, ship.oilTimer - dt);
-          ship.vel.multiplyScalar(1 - Math.min(0.9, 1.9 * dt));
+          ship.vel.multiplyScalar(1 - Math.min(0.85, 1.65 * dt));
         }
         document.getElementById('oilOverlay').classList.toggle('active', ship.oilTimer > 0);
       }
 
       for (const rmp of ramps) {
         if (ship.pos.distanceTo(rmp.pos) < rmp.r + spec.scale && onGround && ship.vel.length() > 7) {
-          ship.vel.addScaledVector(rmp.up, 16.5 * dt * 10 * spec.thrustMult);
+          const lift = Math.min(14, 16.5 * dt * 8 * spec.thrustMult);
+          ship.vel.addScaledVector(rmp.up, lift);
         }
       }
 
-      if (isPlayer) {
+      if (isPlayer && !dead) {
         for (const c of cacti) {
           if (c.cd > 0) { c.cd -= dt; continue; }
           if (ship.pos.distanceTo(c.pos) < c.r + 1.8 * spec.scale) {
             c.cd = 1.4; ship.sailHp = Math.max(0, ship.sailHp - 14);
-            spawnDamageText(ship.pos.clone().addScaledVector(up, 6.5 * spec.scale), '-14 парус', '#6fd3ff'); playCrunch(0.7);
+            spawnDamageText(ship.pos.clone().addScaledVector(up, 6.5 * spec.scale), ship.sailHp <= 0 ? 'ПАРУС ПОРВАН' : '-14 парус', '#6fd3ff');
+            playCrunch(0.7);
           }
         }
       }
 
       const fwdSpd = ship.vel.dot(ship.fwd), sideSpd = ship.vel.dot(right);
-      ship.vel.addScaledVector(right, -sideSpd * Math.min(1, (onGround ? (drift ? 0.55 : 4.1) : 0.1) * dt));
-      ship.vel.addScaledVector(ship.fwd, -fwdSpd * Math.min(1, (onGround ? (inNoGo && forwardPush <= 0.1 && !ship.boostActive ? 1.15 : 0.34) : 0.06) * dt));
+      ship.vel.addScaledVector(right, -sideSpd * Math.min(1, (onGround ? (drift ? 0.55 : (dead ? 6.5 : 4.1)) : 0.1) * dt));
+      ship.vel.addScaledVector(ship.fwd, -fwdSpd * Math.min(1, (onGround ? (dead ? 3.5 : (inNoGo && forwardPush <= 0.1 && !ship.boostActive ? 1.15 : 0.34)) : 0.06) * dt));
       ship.pos.addScaledVector(ship.vel, dt);
 
       for (const rk of rocks.concat(buildings)) {
         const diff = ship.pos.clone().sub(rk.pos), dist = diff.length(), minD = rk.r + 2.2 * spec.scale;
         if (dist < minD && dist > 1e-3) {
           const n = diff.divideScalar(dist); ship.pos.copy(rk.pos).addScaledVector(n, minD);
-          const imp = Math.max(0, -ship.vel.dot(n)); ship.vel.addScaledVector(n, 1.5 * imp * spec.massInv).multiplyScalar(0.74);
-          if (isPlayer && imp > 5 && ship.hitCd <= 0) {
+          const imp = Math.max(0, -ship.vel.dot(n));
+          const pushTan = n.clone().sub(up.clone().multiplyScalar(n.dot(up)));
+          if (pushTan.lengthSq() > 1e-4) pushTan.normalize();
+          ship.vel.addScaledVector(pushTan, Math.min(18, 1.35 * imp * spec.massInv)).multiplyScalar(0.78);
+          if (isPlayer && !dead && imp > 5 && ship.hitCd <= 0) {
             const ramHit = ramToggle.checked && ship.fwd.dot(n.clone().negate()) > 0.65;
             if (!ramHit) {
               const dmg = Math.min(45, Math.round((imp - 4) * 1.8));
-              ship.hp = Math.max(0, ship.hp - dmg); playerVisual.hpBar.draw(ship.hp, ship.maxHp);
+              ship.hp = Math.max(0, ship.hp - dmg); playerVisual.hpBar.draw(ship.hp, ship.maxHp, false);
               spawnDamageText(ship.pos.clone().addScaledVector(up, 7 * spec.scale), `-${dmg}`); ship.hitCd = 0.35;
+              if (ship.hp <= 0) killPlayer();
             }
             playCrunch(imp / 12);
           }
         }
       }
+
+      const radialVel = ship.vel.dot(up);
+      if (radialVel > 18) ship.vel.addScaledVector(up, 18 - radialVel);
 
       const targetUp = onGround ? getSurfaceNormalFrom4Wheels(ship) : up;
       ship.tiltUp.lerp(targetUp, 1 - Math.exp(-8.5 * spec.turnMult * dt)).normalize();
@@ -1140,10 +1372,12 @@
 
     function stepHarpoonPhysics(dt, drift) {
       const ropeTxt = document.getElementById('ropeTxt');
-      if (!ropeState.active) {
-        ropeLine.visible = false; ropeTxt.textContent = 'нет';
+      if (!ropeState.active || player.dead) {
+        ropeGroup.visible = false; ropeTxt.textContent = 'нет';
         ropeTouchBtn.classList.remove('locked', 'taut'); return;
       }
+      if (ropeState.impactSlackTimer > 0) ropeState.impactSlackTimer = Math.max(0, ropeState.impactSlackTimer - dt);
+
       const target = resolveShipById(ropeState.targetKind, ropeState.targetId);
       if (!target) { detachHarpoon('ОТЦЕП', false); return; }
 
@@ -1160,46 +1394,60 @@
 
       const pSpec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
       const tSpec = CLASS_SPECS[target.shipClass] || CLASS_SPECS.light;
-      const anchorA = player.pos.clone().addScaledVector(player.fwd, 3.2 * pSpec.scale).addScaledVector(player.pos.clone().normalize(), 1.2 * pSpec.scale);
-      const anchorB = target.pos.clone().addScaledVector(target.pos.clone().normalize(), 1.2 * tSpec.scale);
+      const upP = player.pos.clone().normalize();
+      const upT = target.pos.clone().normalize();
+      const anchorA = player.pos.clone().addScaledVector(player.fwd, 3.0 * pSpec.scale).addScaledVector(upP, 1.8 * pSpec.scale);
+      const anchorB = target.pos.clone().addScaledVector(upT, 1.8 * tSpec.scale);
       const delta = anchorB.clone().sub(anchorA), dist = delta.length();
       if (dist < 0.001) return;
       const n = delta.clone().divideScalar(dist), stretch = dist - ropeState.targetLen;
 
-      if (stretch > 0) {
-        const relVel = (target.vel ? target.vel.clone() : new THREE.Vector3()).sub(player.vel).dot(n);
-        const forceMag = Math.min(ROPE_F_MAX, Math.max(0, ROPE_K * stretch + ROPE_C * relVel));
-        const angleToRope = Math.acos(THREE.MathUtils.clamp(player.fwd.dot(n), -1, 1));
-        const slingshot = drift && angleToRope > THREE.MathUtils.degToRad(55);
-        const upP = player.pos.clone().normalize();
-        const pullP = n.clone().sub(upP.clone().multiplyScalar(n.dot(upP))).normalize();
-        player.vel.addScaledVector(pullP, forceMag * (slingshot ? 0.55 : 0.9) * pSpec.massInv * dt);
+      const pullP = n.clone().sub(upP.clone().multiplyScalar(n.dot(upP)));
+      if (pullP.lengthSq() > 1e-4) pullP.normalize();
+      const pullT = pullP.clone().negate();
 
-        if (stretch > 0.5) {
-          const corr = (stretch - 0.5) * 0.14;
+      if (stretch > 0 && ropeState.impactSlackTimer <= 0) {
+        const relVel = (target.vel ? target.vel.clone() : new THREE.Vector3()).sub(player.vel).dot(pullP);
+        const forceMag = Math.min(ROPE_F_MAX, Math.max(0, ROPE_K * Math.min(stretch, 14) + ROPE_C * relVel));
+        const angleToRope = Math.acos(THREE.MathUtils.clamp(player.fwd.dot(pullP), -1, 1));
+        const slingshot = drift && angleToRope > THREE.MathUtils.degToRad(55);
+        player.vel.addScaledVector(pullP, forceMag * (slingshot ? 0.45 : 0.72) * pSpec.massInv * dt);
+
+        if (stretch > 0.6) {
+          const corr = Math.min(1.4, (stretch - 0.6) * 0.08);
           player.pos.addScaledVector(pullP, corr * pSpec.massInv);
           if (ropeState.targetKind === 'bot' && (isHost || conns.size === 0)) {
-            target.vel.addScaledVector(pullP.clone().negate(), forceMag * (slingshot ? 1.45 : 0.9) * tSpec.massInv * dt);
-            target.pos.addScaledVector(pullP.clone().negate(), corr * 0.5 * tSpec.massInv);
+            target.vel.addScaledVector(pullT, forceMag * (slingshot ? 1.1 : 0.72) * tSpec.massInv * dt);
+            target.pos.addScaledVector(pullT, corr * 0.4 * tSpec.massInv);
           }
         }
-        if (stretch > 12) ropeState.overstretchTimer += dt;
-        else ropeState.overstretchTimer = Math.max(0, ropeState.overstretchTimer - dt * 2);
-        if (ropeState.overstretchTimer > 0.4) { detachHarpoon('ОБРЫВ'); return; }
+        if (stretch > 26) ropeState.overstretchTimer += dt;
+        else ropeState.overstretchTimer = Math.max(0, ropeState.overstretchTimer - dt * 2.5);
+        if (ropeState.overstretchTimer > 0.65) { detachHarpoon('ОБРЫВ'); return; }
       } else {
-        ropeState.overstretchTimer = Math.max(0, ropeState.overstretchTimer - dt * 2);
+        ropeState.overstretchTimer = Math.max(0, ropeState.overstretchTimer - dt * 2.5);
       }
 
-      const attr = ropeGeo.attributes.position;
       const sag = stretch < 0 ? Math.min(4.5, (-stretch) * 0.45) : 0;
       const midUp = anchorA.clone().add(anchorB).multiplyScalar(0.5).normalize();
+      const pts = [];
       for (let i = 0; i <= ROPE_SEGMENTS; i++) {
         const t = i / ROPE_SEGMENTS;
-        const p = anchorA.clone().lerp(anchorB, t).addScaledVector(midUp, -Math.sin(t * Math.PI) * sag);
-        attr.setXYZ(i, p.x, p.y, p.z);
+        pts.push(anchorA.clone().lerp(anchorB, t).addScaledVector(midUp, -Math.sin(t * Math.PI) * sag));
       }
-      attr.needsUpdate = true; ropeLine.visible = true;
-      ropeLine.material.color.setHex(ropeState.overstretchTimer > 0.15 ? 0xff5a4a : stretch > 0 ? 0xf0a202 : 0xc9a679);
+      const segVec = new THREE.Vector3();
+      for (let i = 0; i < ROPE_SEGMENTS; i++) {
+        const a = pts[i], b = pts[i + 1];
+        segVec.subVectors(b, a);
+        const len = Math.max(0.01, segVec.length());
+        const m = ropeMeshes[i];
+        m.position.copy(a).add(b).multiplyScalar(0.5);
+        m.lookAt(b);
+        m.scale.set(1, 1, len);
+      }
+      ropeGroup.visible = true;
+      const ropeHex = ropeState.overstretchTimer > 0.2 ? 0xff5a4a : stretch > 0 ? 0xf0a202 : 0xd8b482;
+      ropeMat.color.setHex(ropeHex);
       ropeTxt.textContent = `${Math.round(dist)}/${Math.round(ropeState.targetLen)}м`;
       ropeTouchBtn.classList.toggle('locked', stretch <= 0);
       ropeTouchBtn.classList.toggle('taut', stretch > 0);
@@ -1213,12 +1461,6 @@
       visual.sailPivot.rotation.y = ship.sailYaw;
       const spd = ship.vel.length();
       for (const w of visual.wheels) w.rotation.x -= spd * dt * 0.85;
-
-      const up = ship.pos.clone().normalize(), windVec = getWindAt(up);
-      const pFwd = windVec.clone().sub(ship.tiltUp.clone().multiplyScalar(windVec.dot(ship.tiltUp))).normalize();
-      const pRight = new THREE.Vector3().crossVectors(pFwd, ship.tiltUp).normalize();
-      const qLocal = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(pRight, ship.tiltUp, pFwd.clone().negate())).premultiply(visual.bodyGroup.quaternion.clone().invert());
-      visual.pennant.quaternion.copy(qLocal); visual.pennant.position.set(0, 7.2, 0);
     }
 
     function updateStreamers(now) {
@@ -1268,7 +1510,7 @@
       }
     }
 
-    const camPos = player.pos.clone().add(new THREE.Vector3(0, 12, 22));
+    const camPos = player.pos.clone().add(new THREE.Vector3(0, 16, 28));
     let last = performance.now(), netTick = 0;
 
     function animate(now) {
@@ -1280,7 +1522,7 @@
       const steer = stick.active ? -stick.x : keySteer;
       const throttle = stick.active ? stick.y : (keys['KeyW'] ? 1 : keys['Space'] ? -1 : 0);
       const sailIn = (keys['KeyQ'] || touchState.sailQ ? 1 : 0) - (keys['KeyE'] || touchState.sailE ? 1 : 0);
-      const drift = !!(keys['Space'] || (stick.active && stick.y < -0.35));
+      const drift = !player.dead && !!(keys['Space'] || (stick.active && stick.y < -0.35));
 
       stepShip(player, dt, steer, throttle, sailIn, true);
       const pSpec = CLASS_SPECS[player.shipClass] || CLASS_SPECS.light;
@@ -1289,36 +1531,60 @@
         const bSpec = CLASS_SPECS[b.shipClass] || CLASS_SPECS.light;
         stepShip(b, dt, Math.sin(now*0.0007 + b.seed)*0.85, 0, Math.sin(now*0.0005 + b.seed)*0.45, false);
         const diff = b.pos.clone().sub(player.pos);
-        const hitRadius = 3.2 * (pSpec.scale + bSpec.scale) * 0.78;
-        if (diff.length() < hitRadius && b.hitCd <= 0) {
+        const hitRadius = 3.6 * (pSpec.scale + bSpec.scale) * 0.78;
+        if (diff.length() < hitRadius && b.hitCd <= 0 && !player.dead) {
           const n = diff.normalize();
-          const playerRammed = ramToggle.checked && player.fwd.dot(n) > 0.52;
+          const playerSpikeActive = ramToggle.checked;
+          const playerRammed = playerSpikeActive && player.fwd.dot(n) > 0.35;
           const botRammedBotFront = b.shipClass === 'heavy' && b.fwd.dot(n.clone().negate()) > 0.45;
           const dmg = playerRammed ? pSpec.ramDmg : 15;
+          const isTethered = ropeState.active && ropeState.targetKind === 'bot' && ropeState.targetId === b.id;
 
-          b.hp = Math.max(0, b.hp - dmg); b.visual.hpBar.draw(b.hp, b.maxHp);
-          const pushForce = (playerRammed ? 22 : 10) * bSpec.massInv * (player.shipClass === 'heavy' ? 1.45 : 1.0);
-          b.vel.addScaledVector(n, pushForce);
+          b.hp = Math.max(0, b.hp - dmg);
+          const nTan = n.clone().sub(b.pos.clone().normalize().multiplyScalar(n.dot(b.pos.clone().normalize())));
+          if (nTan.lengthSq() > 1e-4) nTan.normalize();
+
+          // Prevent dragging through enemy ships on spike/ram impact
+          const overlap = hitRadius - diff.length();
+          if (overlap > 0) {
+            b.pos.addScaledVector(nTan, overlap * 0.65);
+            player.pos.addScaledVector(nTan.clone().negate(), overlap * 0.35);
+          }
+          const pushForce = (playerRammed ? 20 : 10) * bSpec.massInv * (player.shipClass === 'heavy' ? 1.45 : 1.0) * (isTethered ? 0.35 : 1.0);
+          b.vel.addScaledVector(nTan, pushForce);
           b.hitCd = 0.5;
 
-          const playerTookDmg = !(player.shipClass === 'heavy' && playerRammed && b.shipClass === 'light') && !botRammedBotFront;
+          if (isTethered) {
+            ropeState.impactSlackTimer = 0.55;
+            player.vel.multiplyScalar(0.65);
+          }
+
+          const spikeTanksFront = playerSpikeActive && player.fwd.dot(n) > 0.25;
+          const playerTookDmg = !spikeTanksFront && !botRammedBotFront;
           if (playerTookDmg && player.hitCd <= 0) {
             const selfDmg = b.shipClass === 'heavy' ? 24 : 10;
             player.hp = Math.max(0, player.hp - selfDmg);
-            playerVisual.hpBar.draw(player.hp, player.maxHp);
-            player.vel.addScaledVector(n.clone().negate(), 7 * pSpec.massInv);
+            playerVisual.hpBar.draw(player.hp, player.maxHp, false);
+            if (!isTethered) player.vel.addScaledVector(nTan.clone().negate(), 7 * pSpec.massInv);
             player.hitCd = 0.55;
             spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), `-${selfDmg}`);
-          } else if (player.shipClass === 'heavy' && botRammedBotFront) {
-            player.vel.multiplyScalar(0.94);
-            spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), 'ОТВАЛ', '#ffd38a');
+            if (player.hp <= 0) killPlayer();
+          } else {
+            player.vel.multiplyScalar(0.75);
+            spawnDamageText(player.pos.clone().addScaledVector(player.pos.clone().normalize(), 7 * pSpec.scale), 'ТАНК', '#ffd38a');
           }
 
           spawnDamageText(b.pos.clone().addScaledVector(b.pos.clone().normalize(), 7.5 * bSpec.scale), `-${dmg}`, playerRammed ? '#ffd38a' : '#ff5a4a');
           playCrunch(playerRammed ? 1.25 : 0.7);
           if (b.hp <= 0) {
-            const dir = randomDirAwayFromSpawn(); b.pos.copy(dir).multiplyScalar(getTerrainRadius(dir) + 2 * bSpec.scale); b.vel.set(0,0,0); b.hp = b.maxHp; b.visual.hpBar.draw(b.maxHp, b.maxHp);
+            if (isTethered) detachHarpoon('ОТЦЕП');
+            emitExplosion(b.pos, bSpec.scale);
+            spawnWoodPickups(b.pos, b.shipClass === 'heavy' ? 6 : 4);
+            spawnDamageText(b.pos.clone().addScaledVector(b.pos.clone().normalize(), 9 * bSpec.scale), 'БАБАХ!', '#ffae42');
+            playCrunch(1.6);
+            const dir = randomDirAwayFromSpawn(); b.pos.copy(dir).multiplyScalar(getTerrainRadius(dir) + 2 * bSpec.scale); b.vel.set(0,0,0); b.hp = b.maxHp;
           }
+          b.visual.hpBar.draw(b.hp, b.maxHp, isTethered);
         }
       }
 
@@ -1333,23 +1599,33 @@
           emitBoostParticles(rs.pos.clone().addScaledVector(rBack, 3.4).addScaledVector(rUp, 1.15), rBack, rUp, 1, 1);
         }
         const diff = rs.pos.clone().sub(player.pos);
-        if (diff.length() < 5.5 && player.hitCd <= 0) {
+        const rSpec = CLASS_SPECS[rs.shipClass] || CLASS_SPECS.light;
+        if (diff.length() < 3.6 * (pSpec.scale + rSpec.scale) * 0.75 && player.hitCd <= 0 && !player.dead) {
           const n = diff.normalize();
-          const toFront = rs.fwd ? rs.fwd.dot(n.clone().negate()) > 0.45 : false;
+          const rsFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(rs.visual.root.quaternion).normalize();
+          const toFront = rsFwd.dot(n.clone().negate()) > 0.45;
+          const isTethered = ropeState.active && ropeState.targetKind === 'peer' && ropeState.targetId === pid;
           const conn = conns.get(pid);
           if (conn?.open && ramToggle.checked) {
             conn.send({ type: 'hit', dmg: pSpec.ramDmg, fromClass: player.shipClass, toFront });
             spawnDamageText(rs.pos.clone().addScaledVector(rs.pos.clone().normalize(), 7.5), `-${pSpec.ramDmg}`, '#ffd38a');
             player.hitCd = 0.6;
-            if (player.shipClass !== 'heavy') player.vel.addScaledVector(n.clone().negate(), 6 * pSpec.massInv);
+            if (isTethered) {
+              ropeState.impactSlackTimer = 0.55;
+              player.vel.multiplyScalar(0.65);
+            } else {
+              player.vel.multiplyScalar(0.75);
+            }
           }
         }
       }
 
       stepHarpoonPhysics(dt, drift);
+      updateWoodPickups(dt);
       syncVisual(playerVisual, player, dt);
       for (const b of bots) syncVisual(b.visual, b, dt);
       updateBoostParticles(dt);
+      updateAmbientAudio(player.vel.length(), windSpeed, player.boostActive, drift);
 
       netTick += dt;
       if (conns.size > 0 && netTick > 0.06) {
@@ -1362,11 +1638,17 @@
 
       const up = player.pos.clone().normalize(), right = new THREE.Vector3().crossVectors(player.fwd, up).normalize();
       const desiredCam = player.pos.clone()
-        .addScaledVector(player.fwd, -21 * Math.sqrt(pSpec.scale))
-        .addScaledVector(up, 10.5 * Math.sqrt(pSpec.scale))
-        .addScaledVector(right, drift ? steer * -4.2 : 0);
-      camPos.lerp(desiredCam, 1 - Math.exp(-4.2 * dt));
-      camera.position.copy(camPos); camera.up.lerp(up, 1 - Math.exp(-5 * dt)); camera.lookAt(player.pos.clone().addScaledVector(up, 2.2 * pSpec.scale));
+        .addScaledVector(player.fwd, -pSpec.camBack)
+        .addScaledVector(up, pSpec.camUp)
+        .addScaledVector(right, drift ? steer * -5.2 : 0);
+      camPos.lerp(desiredCam, 1 - Math.exp(-3.4 * dt));
+      camera.position.copy(camPos);
+      camera.up.lerp(up, 1 - Math.exp(-4.8 * dt));
+      camera.lookAt(
+        player.pos.clone()
+          .addScaledVector(player.fwd, pSpec.camLookAhead)
+          .addScaledVector(up, 2.0 * pSpec.scale)
+      );
 
       updateTargetReticle(now); updateStreamers(now); updateEdgeMarkers(); updateFloaters(dt);
 
@@ -1378,7 +1660,7 @@
       document.getElementById('boostTxt').textContent = `${Math.round(player.boostCharge)}%`;
       document.getElementById('speedTxt').textContent = `${Math.round(player.vel.length() * 1.94)} уз`;
       document.getElementById('windTxt').textContent = `${Math.round(windSpeed)} м/с`;
-      document.getElementById('statusBanner').classList.toggle('show', player.inNoGo && !player.boostActive);
+      document.getElementById('statusBanner').classList.toggle('show', !player.dead && player.inNoGo && !player.boostActive && player.sailHp > 0);
 
       renderer.render(scene, camera);
     }
