@@ -108,8 +108,73 @@
       flex-wrap: wrap;
     }
 
+    .mobile-top-strip {
+      display: none;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+    }
+
+    .strip-bars {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(74px, 1fr));
+      gap: 3px 8px;
+      flex: 1;
+      min-width: 0;
+    }
+    .strip-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      font-size: 9px;
+      line-height: 1.05;
+    }
+    .strip-bar-head {
+      display: flex;
+      justify-content: space-between;
+      opacity: 0.9;
+    }
+    .strip-bar-bg {
+      height: 4px;
+      background: rgba(255,255,255,0.14);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .strip-bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
+    #mHullBar { background: linear-gradient(90deg, #d95d39, #f0a202); }
+    #mArmorBar { width: 0%; background: linear-gradient(90deg, #64b5f6, #e0f7fa); }
+    #mSailBar { background: linear-gradient(90deg, #5c9ead, #b8e0d2); }
+    #mBoostBar { width: 0%; background: linear-gradient(90deg, #ff6a1a, #ffd166); }
+
+    .strip-telemetry {
+      font-size: 10px;
+      line-height: 1.3;
+      white-space: nowrap;
+      color: #ffd38a;
+    }
+    .strip-actions {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .drawer {
+      display: none;
+      position: fixed;
+      top: 64px;
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      pointer-events: auto;
+      max-height: calc(100vh - 220px);
+      overflow-y: auto;
+    }
+    .drawer.open { display: flex; flex-direction: column; gap: 8px; }
+
     .panel {
-      background: rgba(24, 15, 11, 0.78);
+      background: rgba(24, 15, 11, 0.84);
       border: 1px solid rgba(246, 231, 203, 0.25);
       border-radius: 8px;
       padding: 7px 9px;
@@ -203,15 +268,17 @@
       align-items: flex-end;
       pointer-events: none;
     }
+    body.mode-mobile .desktop-panels,
     body.mode-mobile .desktop-controls { display: none; }
+    body.mode-mobile .mobile-top-strip { display: flex; }
     body.mode-mobile .mobile-controls { display: flex; }
 
     .pad-zone { pointer-events: auto; touch-action: none; }
 
     .stick-base {
       position: relative;
-      width: 146px;
-      height: 146px;
+      width: 136px;
+      height: 136px;
       border-radius: 50%;
       background: rgba(24, 15, 11, 0.68);
       border: 2px solid rgba(246, 231, 203, 0.34);
@@ -220,7 +287,7 @@
     }
     .stick-ring {
       position: absolute;
-      inset: 20px;
+      inset: 18px;
       border-radius: 50%;
       border: 1px dashed rgba(246, 231, 203, 0.16);
       pointer-events: none;
@@ -229,10 +296,10 @@
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 54px;
-      height: 54px;
-      margin-left: -27px;
-      margin-top: -27px;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 30%, #ffe6b8, #d99b43 72%, #8d5a20 100%);
       border: 2px solid rgba(255, 244, 214, 0.7);
@@ -241,37 +308,42 @@
       pointer-events: none;
     }
 
-    .sail-pad { display: flex; gap: 10px; align-items: center; }
+    .sail-pad-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 74px);
+      grid-template-rows: repeat(2, 66px);
+      gap: 8px;
+    }
     .sail-btn {
-      width: 68px; height: 68px;
-      border-radius: 16px;
+      width: 74px; height: 66px;
+      border-radius: 14px;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font-size: 14px; font-weight: 700;
-      background: rgba(111, 211, 255, 0.18);
+      font-size: 13px; font-weight: 700;
+      background: rgba(111, 211, 255, 0.2);
       border: 1px solid rgba(111, 211, 255, 0.5);
     }
     .rope-btn {
-      background: rgba(255, 211, 138, 0.2);
+      background: rgba(255, 211, 138, 0.22);
       border-color: rgba(255, 211, 138, 0.65);
     }
     .rope-btn.aimed {
-      background: rgba(255, 211, 138, 0.34);
+      background: rgba(255, 211, 138, 0.36);
       box-shadow: 0 0 12px rgba(255, 211, 138, 0.65);
     }
     .rope-btn.locked {
-      background: rgba(240, 162, 2, 0.36);
+      background: rgba(240, 162, 2, 0.38);
       border-color: #ffd38a;
     }
     .rope-btn.taut {
-      background: rgba(224, 79, 62, 0.42);
+      background: rgba(224, 79, 62, 0.44);
       border-color: #ff7b6b;
     }
     .boost-btn {
-      background: rgba(255, 106, 26, 0.22);
-      border-color: rgba(255, 170, 80, 0.7);
+      background: rgba(255, 106, 26, 0.26);
+      border-color: rgba(255, 170, 80, 0.72);
     }
     .boost-btn.active {
-      background: rgba(255, 106, 26, 0.52);
+      background: rgba(255, 106, 26, 0.55);
       box-shadow: 0 0 14px rgba(255, 120, 40, 0.8);
     }
   </style>
@@ -285,7 +357,36 @@
 
   <div class="hud">
     <div class="top-bar">
-      <div class="panel bars">
+      <div class="panel mobile-top-strip">
+        <div class="strip-bars">
+          <div class="strip-bar">
+            <div class="strip-bar-head"><span>КОРПУС</span><span id="mHullTxt">100</span></div>
+            <div class="strip-bar-bg"><div id="mHullBar" class="strip-bar-fill"></div></div>
+          </div>
+          <div class="strip-bar">
+            <div class="strip-bar-head"><span>БРОНЯ</span><span id="mArmorTxt">0</span></div>
+            <div class="strip-bar-bg"><div id="mArmorBar" class="strip-bar-fill"></div></div>
+          </div>
+          <div class="strip-bar">
+            <div class="strip-bar-head"><span>ПАРУС</span><span id="mSailTxt">100</span></div>
+            <div class="strip-bar-bg"><div id="mSailBar" class="strip-bar-fill"></div></div>
+          </div>
+          <div class="strip-bar">
+            <div class="strip-bar-head"><span>ФОРСАЖ</span><span id="mBoostTxt">0%</span></div>
+            <div class="strip-bar-bg"><div id="mBoostBar" class="strip-bar-fill"></div></div>
+          </div>
+        </div>
+        <div class="strip-telemetry">
+          <div id="mSpeedWind">0 уз · 16 м/с</div>
+          <div id="mRopeTxt">Трос: нет</div>
+        </div>
+        <div class="strip-actions">
+          <button id="mobileCoopBtn">Кооп</button>
+          <button id="mobileMenuBtn">Меню</button>
+        </div>
+      </div>
+
+      <div class="panel bars desktop-panels">
         <div class="bar-wrap">
           <span class="label" style="width:52px">Корпус</span>
           <div class="bar-bg"><div id="hullBar" class="bar-fill"></div></div>
@@ -308,7 +409,7 @@
         </div>
       </div>
 
-      <div class="panel row">
+      <div class="panel row desktop-panels">
         <div><div class="label">Скорость</div><div id="speedTxt" class="value">0 уз</div></div>
         <div><div class="label">Ветер</div><div id="windTxt" class="value">16 м/с</div></div>
         <div><div class="label">Трос</div><div id="ropeTxt" class="value">нет</div></div>
@@ -317,7 +418,7 @@
         <button id="uiModeBtn" title="Переключить раскладку ПК / Моб">HUD: Авто</button>
       </div>
 
-      <div class="panel row">
+      <div class="panel row desktop-panels" id="controlsPanel">
         <label class="toggle"><input id="botsToggle" type="checkbox" checked /><span>Боты (6)</span></label>
         <select id="botAiSelect" title="Агрессивность ботов">
           <option value="passive">Пассивные</option>
@@ -331,7 +432,7 @@
         <button id="resetBtn">↺ R</button>
       </div>
 
-      <div class="panel col" style="min-width:196px;">
+      <div class="panel col desktop-panels" id="coopPanel" style="min-width:196px;">
         <div class="row" style="justify-content:space-between;">
           <span class="label">Кооп</span>
           <span id="coopStatus" class="label" style="color:#ffd38a;">офлайн</span>
@@ -348,6 +449,8 @@
         </div>
       </div>
     </div>
+
+    <div class="drawer" id="mobileDrawer"></div>
 
     <div class="col" style="align-items:center; gap:6px;">
       <div id="berserkBanner">МЕГАБУЛЬДОЗЕР — БЕРСЕРК 10.0с</div>
@@ -374,9 +477,9 @@
           <div class="stick-ring"></div>
           <div class="stick-knob" id="stickKnob"></div>
         </div>
-        <div class="pad-zone sail-pad">
-          <button class="sail-btn boost-btn" id="boostTouchBtn">🔥<span style="font-size:10px">Держать</span></button>
+        <div class="pad-zone sail-pad-grid">
           <button class="sail-btn rope-btn" id="ropeTouchBtn">🪝<span style="font-size:10px">Трос</span></button>
+          <button class="sail-btn boost-btn" id="boostTouchBtn">🔥<span style="font-size:10px">Держать</span></button>
           <button class="sail-btn" data-touch="sailQ">↺<span style="font-size:10px">Парус</span></button>
           <button class="sail-btn" data-touch="sailE">↻<span style="font-size:10px">Парус</span></button>
         </div>
@@ -393,18 +496,68 @@
 
     addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // --- UI MODE ---
+    // --- UI MODE & DRAWERS ---
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     let uiMode = 'auto';
+    let drawerTab = null;
     const uiModeBtn = document.getElementById('uiModeBtn');
+    const mobileDrawer = document.getElementById('mobileDrawer');
+    const mobileCoopBtn = document.getElementById('mobileCoopBtn');
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const controlsPanel = document.getElementById('controlsPanel');
+    const coopPanel = document.getElementById('coopPanel');
+
+    function syncDrawer() {
+      const mobile = document.body.classList.contains('mode-mobile');
+      mobileDrawer.innerHTML = '';
+      if (!mobile || !drawerTab) {
+        mobileDrawer.classList.remove('open');
+        mobileCoopBtn.classList.remove('active');
+        mobileMenuBtn.classList.remove('active');
+        return;
+      }
+      mobileDrawer.classList.add('open');
+      mobileCoopBtn.classList.toggle('active', drawerTab === 'coop');
+      mobileMenuBtn.classList.toggle('active', drawerTab === 'menu');
+      if (drawerTab === 'coop') {
+        mobileDrawer.appendChild(coopPanel);
+      } else {
+        const quickRow = document.createElement('div');
+        quickRow.className = 'panel row';
+        const clsCopy = document.createElement('button');
+        clsCopy.textContent = document.getElementById('classBtn').textContent;
+        clsCopy.onclick = () => { document.getElementById('classBtn').click(); clsCopy.textContent = document.getElementById('classBtn').textContent; };
+        const hudCopy = document.createElement('button');
+        hudCopy.textContent = uiModeBtn.textContent;
+        hudCopy.onclick = () => { uiMode = 'desktop'; applyUiMode(); };
+        quickRow.append(clsCopy, hudCopy);
+        mobileDrawer.append(quickRow, controlsPanel);
+      }
+    }
+
     function applyUiMode() {
       const mobile = uiMode === 'mobile' || (uiMode === 'auto' && isTouchDevice);
       document.body.classList.toggle('mode-mobile', mobile);
       uiModeBtn.textContent = uiMode === 'auto' ? 'HUD: Авто' : uiMode === 'mobile' ? 'HUD: Моб' : 'HUD: ПК';
+      if (!mobile) {
+        drawerTab = null;
+        const topBar = document.querySelector('.top-bar');
+        topBar.append(controlsPanel, coopPanel);
+      }
+      syncDrawer();
     }
+
     uiModeBtn.addEventListener('click', () => {
       uiMode = uiMode === 'auto' ? 'mobile' : uiMode === 'mobile' ? 'desktop' : 'auto';
       applyUiMode();
+    });
+    mobileCoopBtn.addEventListener('click', () => {
+      drawerTab = drawerTab === 'coop' ? null : 'coop';
+      syncDrawer();
+    });
+    mobileMenuBtn.addEventListener('click', () => {
+      drawerTab = drawerTab === 'menu' ? null : 'menu';
+      syncDrawer();
     });
     applyUiMode();
 
@@ -450,7 +603,7 @@
 
     const stickBase = document.getElementById('stickBase');
     const stickKnob = document.getElementById('stickKnob');
-    const STICK_MAX = 44;
+    const STICK_MAX = 42;
 
     function updateStickFromClient(clientX, clientY) {
       const rect = stickBase.getBoundingClientRect();
@@ -485,46 +638,19 @@
 
     const CLASS_SPECS = {
       light: {
-        label: 'Лёгкий',
-        maxHp: 100,
-        scale: 1.0,
-        thrustMult: 1.0,
-        boostAccel: 34,
-        turnMult: 1.0,
-        maxManualSpeed: 10.3,
-        ramDmg: 35,
-        massInv: 1.0,
-        camBack: 25,
-        camUp: 13.5,
-        camLookAhead: 4.5
+        label: 'Лёгкий', maxHp: 100, scale: 1.0, thrustMult: 1.0, boostAccel: 34,
+        turnMult: 1.0, maxManualSpeed: 10.3, ramDmg: 35, massInv: 1.0,
+        camBack: 25, camUp: 13.5, camLookAhead: 4.5
       },
       heavy: {
-        label: 'Бульдозер',
-        maxHp: 200,
-        scale: 1.95,
-        thrustMult: 0.62,
-        boostAccel: 21,
-        turnMult: 0.56,
-        maxManualSpeed: 6.5,
-        ramDmg: 58,
-        massInv: 0.45,
-        camBack: 44,
-        camUp: 24.5,
-        camLookAhead: 9.5
+        label: 'Бульдозер', maxHp: 200, scale: 1.95, thrustMult: 0.62, boostAccel: 21,
+        turnMult: 0.56, maxManualSpeed: 6.5, ramDmg: 58, massInv: 0.45,
+        camBack: 44, camUp: 24.5, camLookAhead: 9.5
       },
       mega: {
-        label: 'Мегабульдозер',
-        maxHp: 320,
-        scale: 2.55,
-        thrustMult: 0.85,
-        boostAccel: 38,
-        turnMult: 0.68,
-        maxManualSpeed: 11.5,
-        ramDmg: 110,
-        massInv: 0.28,
-        camBack: 56,
-        camUp: 30,
-        camLookAhead: 12
+        label: 'Мегабульдозер', maxHp: 320, scale: 2.55, thrustMult: 0.85, boostAccel: 38,
+        turnMult: 0.68, maxManualSpeed: 11.5, ramDmg: 110, massInv: 0.28,
+        camBack: 56, camUp: 30, camLookAhead: 12
       }
     };
 
@@ -811,7 +937,7 @@
       streamers.push({ mesh, offset: new THREE.Vector3((Math.random()-0.5)*110, 4+Math.random()*26, (Math.random()-0.5)*110), phase: Math.random()*40 });
     }
 
-    // --- AUDIO (SFX + CONTINUOUS WIND / ROLL / BOOST) ---
+    // --- AUDIO ---
     let audioCtx = null, masterGain = null, audioOn = false;
     let windGain = null, windFilter = null, rollGain = null, rollOsc = null, boostGain = null, boostOsc = null;
     const volSlider = document.getElementById('volSlider');
@@ -941,15 +1067,10 @@
         const pct = Math.max(0, Math.min(1, hp / maxHp));
         ctx.clearRect(0, 0, 112, 24);
         if (locked) {
-          ctx.strokeStyle = '#fff5d6';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(2, 2, 108, 20);
-          ctx.fillStyle = '#fff5d6';
-          ctx.font = 'bold 8px monospace';
-          ctx.fillText('LOCK', 44, 22);
+          ctx.strokeStyle = '#fff5d6'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, 108, 20);
+          ctx.fillStyle = '#fff5d6'; ctx.font = 'bold 8px monospace'; ctx.fillText('LOCK', 44, 22);
         }
-        ctx.fillStyle = 'rgba(0,0,0,0.78)';
-        ctx.fillRect(6, 5, 100, 12);
+        ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(6, 5, 100, 12);
         ctx.fillStyle = pct > 0.55 ? '#5fd35f' : pct > 0.25 ? '#f5b841' : '#e04f3e';
         ctx.fillRect(8, 7, Math.round(96 * pct), 8);
         tex.needsUpdate = true;
@@ -973,18 +1094,13 @@
       if (shipClass === 'heavy' || shipClass === 'mega') {
         const bladeW = shipClass === 'mega' ? 7.6 : 5.8;
         const blade = new THREE.Mesh(new THREE.BoxGeometry(bladeW, 2.3, 0.95), ironMat);
-        blade.position.set(0, 1.05, -4.6);
-        blade.rotation.x = 0.22;
-        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat);
-        wingL.position.set(-bladeW * 0.48, 1.05, -3.5);
-        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat);
-        wingR.position.set(bladeW * 0.48, 1.05, -3.5);
+        blade.position.set(0, 1.05, -4.6); blade.rotation.x = 0.22;
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat); wingL.position.set(-bladeW * 0.48, 1.05, -3.5);
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 2.8), ironMat); wingR.position.set(bladeW * 0.48, 1.05, -3.5);
         ramGroup.add(blade, wingL, wingR);
       } else {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.72, 8.4, 6).rotateX(-Math.PI/2), ironMat);
-        spike.position.set(0, 1.15, -7.2);
-        const collar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 1.0), ironMat);
-        collar.position.set(0, 1.08, -3.2);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.72, 8.4, 6).rotateX(-Math.PI/2), ironMat); spike.position.set(0, 1.15, -7.2);
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 1.0), ironMat); collar.position.set(0, 1.08, -3.2);
         ramGroup.add(spike, collar);
       }
       ramGroup.visible = hasRam;
@@ -1071,6 +1187,7 @@
       }
       playerVisual.sailPivot.visible = player.sailHp > 0;
       playerVisual.hpBar.draw(player.hp, player.maxHp, false);
+      syncDrawer();
     }
 
     function addArmor(amount) {
@@ -1095,11 +1212,8 @@
 
     function resetPlayer() {
       const spec = CLASS_SPECS.light;
-      player.shipClass = 'light';
-      player.maxHp = spec.maxHp;
-      player.armor = 0;
-      player.berserkTimer = 0;
-      player.berserkShedAccum = 0;
+      player.shipClass = 'light'; player.maxHp = spec.maxHp; player.armor = 0;
+      player.berserkTimer = 0; player.berserkShedAccum = 0;
       scene.remove(playerVisual.root);
       playerVisual = buildShipMesh({ hasRam: ramToggle.checked, shipClass: 'light' });
       classBtn.textContent = `Класс: ${spec.label}`;
@@ -1113,15 +1227,13 @@
       document.getElementById('berserkBanner').classList.remove('show');
       playerVisual.sailPivot.visible = true;
       playerVisual.hpBar.draw(spec.maxHp, spec.maxHp, false);
+      syncDrawer();
     }
     document.getElementById('respawnBtn').addEventListener('click', resetPlayer);
 
     classBtn.addEventListener('click', () => {
       const next = player.shipClass === 'light' ? 'heavy' : 'light';
-      player.armor = 0;
-      player.berserkTimer = 0;
-      player.sailHp = 100;
-      player.dead = false;
+      player.armor = 0; player.berserkTimer = 0; player.sailHp = 100; player.dead = false;
       deathBanner.classList.remove('show');
       rebuildPlayerClass(next, false);
     });
@@ -1181,7 +1293,7 @@
       for (const c of conns.values()) if (c.open) c.send(msg);
     }
 
-    // --- ROPE / HARPOON SYSTEM (VOLUMETRIC CYLINDER SEGMENTS) ---
+    // --- ROPE / HARPOON SYSTEM ---
     const ROPE_MAX_RANGE = 56, ROPE_MIN_LEN = 3.5, ROPE_MAX_LEN = 36, ROPE_K = 10.0, ROPE_C = 2.6, ROPE_F_MAX = 42.0, ROPE_SEGMENTS = 16;
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd8b482, roughness: 0.65, metalness: 0.15 });
     const ropeSegGeo = new THREE.CylinderGeometry(0.24, 0.24, 1, 8);
@@ -1400,9 +1512,7 @@
 
     function killPlayer() {
       if (player.dead) return;
-      player.dead = true;
-      player.boostActive = false;
-      player.berserkTimer = 0;
+      player.dead = true; player.boostActive = false; player.berserkTimer = 0;
       detachHarpoon('ОТЦЕП');
       emitExplosion(player.pos, CLASS_SPECS[player.shipClass].scale);
       playCrunch(1.6);
@@ -1418,11 +1528,7 @@
       const stern = ship.pos.clone().addScaledVector(ship.fwd, -2.6 * spec.scale);
       for (const p of oilPuddles) {
         const edgeR = p.r + shipRadius + 1.1;
-        if (
-          ship.pos.distanceTo(p.pos) <= edgeR ||
-          bow.distanceTo(p.pos) <= edgeR ||
-          stern.distanceTo(p.pos) <= edgeR
-        ) return true;
+        if (ship.pos.distanceTo(p.pos) <= edgeR || bow.distanceTo(p.pos) <= edgeR || stern.distanceTo(p.pos) <= edgeR) return true;
       }
       return false;
     }
@@ -1596,8 +1702,7 @@
         toPlayer.sub(up.clone().multiplyScalar(toPlayer.dot(up)));
         if (toPlayer.lengthSq() > 1e-4) {
           toPlayer.normalize();
-          const turnSign = Math.sign(bot.fwd.dot(right) * 0 + toPlayer.dot(right));
-          return THREE.MathUtils.clamp(turnSign * cfg.steerMult, -1.6, 1.6);
+          return THREE.MathUtils.clamp(Math.sign(toPlayer.dot(right)) * cfg.steerMult, -1.6, 1.6);
         }
       }
       return Math.sin(now * 0.0007 + bot.seed) * 0.85 * cfg.steerMult;
@@ -1605,8 +1710,9 @@
 
     function stepHarpoonPhysics(dt, drift) {
       const ropeTxt = document.getElementById('ropeTxt');
+      const mRopeTxt = document.getElementById('mRopeTxt');
       if (!ropeState.active || player.dead) {
-        ropeGroup.visible = false; ropeTxt.textContent = 'нет';
+        ropeGroup.visible = false; ropeTxt.textContent = 'нет'; mRopeTxt.textContent = 'Трос: нет';
         ropeTouchBtn.classList.remove('locked', 'taut'); return;
       }
       if (ropeState.impactSlackTimer > 0) ropeState.impactSlackTimer = Math.max(0, ropeState.impactSlackTimer - dt);
@@ -1637,15 +1743,11 @@
           const b = anchorA.clone().lerp(anchorB, (i + 1) / ROPE_SEGMENTS);
           segVec.subVectors(b, a);
           const m = ropeMeshes[i];
-          m.position.copy(a).add(b).multiplyScalar(0.5);
-          m.lookAt(b);
-          m.scale.set(1, 1, Math.max(0.01, segVec.length()));
+          m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); m.scale.set(1, 1, Math.max(0.01, segVec.length()));
         }
-        ropeGroup.visible = true;
-        ropeMat.color.setHex(0x7be87b);
-        ropeTxt.textContent = `ДОСКА ${Math.round(dist)}м`;
-        ropeTouchBtn.classList.add('locked');
-        ropeTouchBtn.classList.remove('taut');
+        ropeGroup.visible = true; ropeMat.color.setHex(0x7be87b);
+        ropeTxt.textContent = `ДОСКА ${Math.round(dist)}м`; mRopeTxt.textContent = `Доска ${Math.round(dist)}м`;
+        ropeTouchBtn.classList.add('locked'); ropeTouchBtn.classList.remove('taut');
         const idx = woodPickups.indexOf(target);
         if (dist < 4.4 * pSpec.scale && idx !== -1) collectWoodPickup(idx);
         return;
@@ -1706,16 +1808,14 @@
       for (let i = 0; i < ROPE_SEGMENTS; i++) {
         const a = pts[i], b = pts[i + 1];
         segVec.subVectors(b, a);
-        const len = Math.max(0.01, segVec.length());
         const m = ropeMeshes[i];
-        m.position.copy(a).add(b).multiplyScalar(0.5);
-        m.lookAt(b);
-        m.scale.set(1, 1, len);
+        m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); m.scale.set(1, 1, Math.max(0.01, segVec.length()));
       }
       ropeGroup.visible = true;
       const ropeHex = ropeState.overstretchTimer > 0.2 ? 0xff5a4a : stretch > 0 ? 0xf0a202 : 0xd8b482;
       ropeMat.color.setHex(ropeHex);
-      ropeTxt.textContent = `${Math.round(dist)}/${Math.round(ropeState.targetLen)}м`;
+      const rTxt = `${Math.round(dist)}/${Math.round(ropeState.targetLen)}м`;
+      ropeTxt.textContent = rTxt; mRopeTxt.textContent = `Трос: ${rTxt}`;
       ropeTouchBtn.classList.toggle('locked', stretch <= 0);
       ropeTouchBtn.classList.toggle('taut', stretch > 0);
     }
@@ -1822,10 +1922,7 @@
           b.vel.addScaledVector(nTan, pushForce);
           b.hitCd = 0.5;
 
-          if (isTethered) {
-            ropeState.impactSlackTimer = 0.55;
-            player.vel.multiplyScalar(0.65);
-          }
+          if (isTethered) { ropeState.impactSlackTimer = 0.55; player.vel.multiplyScalar(0.65); }
 
           const spikeTanksFront = playerSpikeActive && player.fwd.dot(n) > 0.25;
           const playerTookDmg = !spikeTanksFront && !botRammedBotFront;
@@ -1879,12 +1976,8 @@
             conn.send({ type: 'hit', dmg, fromClass: player.shipClass, toFront });
             spawnDamageText(rs.pos.clone().addScaledVector(rs.pos.clone().normalize(), 7.5), `-${dmg}`, player.boostActive ? '#ff6a1a' : '#ffd38a');
             player.hitCd = 0.6;
-            if (isTethered) {
-              ropeState.impactSlackTimer = 0.55;
-              player.vel.multiplyScalar(0.65);
-            } else {
-              player.vel.multiplyScalar(0.75);
-            }
+            if (isTethered) { ropeState.impactSlackTimer = 0.55; player.vel.multiplyScalar(0.65); }
+            else player.vel.multiplyScalar(0.75);
           }
         }
       }
@@ -1913,15 +2006,15 @@
       camPos.lerp(desiredCam, 1 - Math.exp(-3.4 * dt));
       camera.position.copy(camPos);
       camera.up.lerp(up, 1 - Math.exp(-4.8 * dt));
-      camera.lookAt(
-        player.pos.clone()
-          .addScaledVector(player.fwd, pSpec.camLookAhead)
-          .addScaledVector(up, 2.0 * pSpec.scale)
-      );
+      camera.lookAt(player.pos.clone().addScaledVector(player.fwd, pSpec.camLookAhead).addScaledVector(up, 2.0 * pSpec.scale));
 
       updateTargetReticle(now); updateStreamers(now); updateEdgeMarkers(); updateFloaters(dt);
 
-      document.getElementById('hullBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+      const hpPct = (player.hp / player.maxHp) * 100;
+      const spdKnots = Math.round(player.vel.length() * 1.94);
+      const windRnd = Math.round(windSpeed);
+
+      document.getElementById('hullBar').style.width = `${hpPct}%`;
       document.getElementById('armorBar').style.width = `${player.armor}%`;
       document.getElementById('sailBar').style.width = `${player.sailHp}%`;
       document.getElementById('boostBar').style.width = `${player.boostCharge}%`;
@@ -1929,8 +2022,19 @@
       document.getElementById('armorTxt').textContent = Math.round(player.armor);
       document.getElementById('sailTxt').textContent = Math.round(player.sailHp);
       document.getElementById('boostTxt').textContent = `${Math.round(player.boostCharge)}%`;
-      document.getElementById('speedTxt').textContent = `${Math.round(player.vel.length() * 1.94)} уз`;
-      document.getElementById('windTxt').textContent = `${Math.round(windSpeed)} м/с`;
+      document.getElementById('speedTxt').textContent = `${spdKnots} уз`;
+      document.getElementById('windTxt').textContent = `${windRnd} м/с`;
+
+      document.getElementById('mHullBar').style.width = `${hpPct}%`;
+      document.getElementById('mArmorBar').style.width = `${player.armor}%`;
+      document.getElementById('mSailBar').style.width = `${player.sailHp}%`;
+      document.getElementById('mBoostBar').style.width = `${player.boostCharge}%`;
+      document.getElementById('mHullTxt').textContent = Math.round(player.hp);
+      document.getElementById('mArmorTxt').textContent = Math.round(player.armor);
+      document.getElementById('mSailTxt').textContent = Math.round(player.sailHp);
+      document.getElementById('mBoostTxt').textContent = `${Math.round(player.boostCharge)}%`;
+      document.getElementById('mSpeedWind').textContent = `${spdKnots} уз · ${windRnd} м/с`;
+
       document.getElementById('statusBanner').classList.toggle('show', !player.dead && player.inNoGo && !player.boostActive && player.sailHp > 0);
 
       renderer.render(scene, camera);
